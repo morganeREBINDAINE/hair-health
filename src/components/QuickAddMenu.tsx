@@ -107,6 +107,11 @@ export function QuickAddMenu({ visible, onClose }: { visible: boolean; onClose: 
           initialKind={plan.kind}
           editing={null}
           markers={plan.markers}
+          onMarkersChange={(markers) => {
+            setPlan((p) => (p ? { ...p, markers } : p));
+            // Les autres écrans rechargent le cache pour afficher la nouvelle molécule
+            SyncEvent.emit();
+          }}
           onSave={savePlan}
         />
       )}

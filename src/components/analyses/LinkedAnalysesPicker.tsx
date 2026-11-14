@@ -6,10 +6,11 @@ import { addUniqueLabel } from '../../lib/analysisGroups';
 import { normalizeSearch } from '../../lib/labStatus';
 import { LabMarkerDefinition, LinkedAnalyses } from '../../types';
 import { AppText, Chip, inputStyle } from '../ui';
+import { MarkerPicker } from './MarkerPicker';
 import { Field } from './shared';
 
 /**
- * Sélection des analyses liées : molécules existantes (prise de sang) et examens.
+ * Sélection des analyses liées : molécules (recherche, création possible) et examens.
  * Les examens se choisissent parmi ceux déjà réalisés ou se créent de zéro.
  */
 export function LinkedAnalysesPicker({
@@ -17,6 +18,7 @@ export function LinkedAnalysesPicker({
   realizedExams,
   value,
   onChange,
+  onMarkersChange,
   error,
 }: {
   markers: LabMarkerDefinition[];
@@ -24,15 +26,12 @@ export function LinkedAnalysesPicker({
   realizedExams: string[];
   value: LinkedAnalyses;
   onChange: (v: LinkedAnalyses) => void;
+  /** Appelé avec la liste à jour après la création d'une molécule depuis la fiche. */
+  onMarkersChange: (markers: LabMarkerDefinition[]) => void;
   error?: string | null;
 }) {
   const [newExam, setNewExam] = useState('');
   const [examError, setExamError] = useState<string | null>(null);
-
-  const toggleMarker = (code: string) => {
-    const has = value.markerCodes.includes(code);
-    onChange({ ...value, markerCodes: has ? value.markerCodes.filter((c) => c !== code) : [...value.markerCodes, code] });
-  };
 
   const toggleExam = (label: string) => {
     const has = value.examLabels.includes(label);
@@ -57,24 +56,13 @@ export function LinkedAnalysesPicker({
 
   return (
     <>
-      <Field label="Prise de sang : molécules à doser">
-        {markers.length === 0 ? (
-          <AppText variant="bodySm" color={Palette.textMuted} style={styles.hint}>
-            {"Aucune molécule enregistrée : ajoute-en dans l'onglet Molécules."}
-          </AppText>
-        ) : (
-          <View style={styles.chips}>
-            {markers.map((m) => (
-              <Chip
-                key={m.id}
-                label={m.name}
-                selected={value.markerCodes.includes(m.code)}
-                onPress={() => toggleMarker(m.code)}
-              />
-            ))}
-          </View>
-        )}
-      </Field>
+      <MarkerPicker
+        label="Prise de sang : molécules à doser"
+        markers={markers}
+        value={value.markerCodes}
+        onChange={(markerCodes) => onChange({ ...value, markerCodes })}
+        onMarkersChange={onMarkersChange}
+      />
 
       <Field label="Examens" error={examError}>
         {examOptions.length > 0 ? (
@@ -98,7 +86,7 @@ export function LinkedAnalysesPicker({
             }}
             onSubmitEditing={addExam}
             returnKeyType="done"
-            placeholder="Nouvel examen (ex : IRM hypophysaire)"
+            placeholder="Nouvel examen"
             placeholderTextColor={Palette.textMuted}
           />
           <Pressable onPress={addExam} style={styles.addBtn} hitSlop={6} accessibilityLabel="Ajouter cet examen">

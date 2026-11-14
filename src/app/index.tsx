@@ -189,6 +189,7 @@ export default function DashboardScreen() {
           initialCodes={planning.codes}
           editing={null}
           markers={labMarkers}
+          onMarkersChange={setLabMarkers}
           onSave={savePlan}
         />
       )}

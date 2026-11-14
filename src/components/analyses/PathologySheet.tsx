@@ -19,6 +19,7 @@ export function PathologySheet({
   editing,
   markers,
   realizedExams,
+  onMarkersChange,
   onSaved,
 }: {
   visible: boolean;
@@ -26,6 +27,8 @@ export function PathologySheet({
   editing: Pathology | null;
   markers: LabMarkerDefinition[];
   realizedExams: string[];
+  /** Appelé avec la liste à jour après la création d'une molécule depuis la fiche. */
+  onMarkersChange: (markers: LabMarkerDefinition[]) => void;
   onSaved: (items: Pathology[]) => void;
 }) {
   const [title, setTitle] = useState(editing?.title ?? '');
@@ -103,6 +106,7 @@ export function PathologySheet({
         realizedExams={realizedExams}
         value={linked}
         onChange={setLinked}
+        onMarkersChange={onMarkersChange}
       />
       <PillButton label="Enregistrer" icon={Check} onPress={handleSave} loading={saving} disabled={saving} />
     </BottomSheet>

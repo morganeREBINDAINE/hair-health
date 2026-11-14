@@ -5,7 +5,8 @@ import { Pressable, TextInput, View } from 'react-native';
 import { Palette } from '../../constants/theme';
 import { daysBetween, frDate, todayIso } from '../../lib/dates';
 import { CheckupKind, LabMarkerDefinition, PlannedCheckup } from '../../types';
-import { AppText, Card, Chip, IconCircle, PillButton, inputStyle } from '../ui';
+import { AppText, Card, IconCircle, PillButton, inputStyle } from '../ui';
+import { MarkerPicker } from './MarkerPicker';
 import { BottomSheet, DateField, Field, sharedStyles } from './shared';
 
 /** Libellé lisible d'une planification (molécules ou examen). */
@@ -26,6 +27,7 @@ export function PlanningSheet({
   initialCodes,
   editing,
   markers,
+  onMarkersChange,
   onSave,
 }: {
   visible: boolean;
@@ -35,6 +37,8 @@ export function PlanningSheet({
   initialCodes?: string[];
   editing: PlannedCheckup | null;
   markers: LabMarkerDefinition[];
+  /** Appelé avec la liste à jour après la création d'une molécule depuis la fiche. */
+  onMarkersChange: (markers: LabMarkerDefinition[]) => void;
   /** Doit lever une erreur si l'enregistrement échoue. */
   onSave: (item: PlannedCheckup) => Promise<void>;
 }) {
@@ -46,9 +50,9 @@ export function PlanningSheet({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const toggleCode = (code: string) => {
+  const changeCodes = (next: string[]) => {
     setError(null);
-    setCodes((prev) => (prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]));
+    setCodes(next);
   };
 
   const handleSave = async () => {
@@ -90,13 +94,14 @@ export function PlanningSheet({
       subtitle={kind === 'blood' ? 'Prise de sang à venir' : 'Examen médical à venir'}>
       <DateField label="Date prévue" value={date} onChange={setDate} mode="future" />
       {kind === 'blood' ? (
-        <Field label="Molécules à doser" error={error}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {markers.map((m) => (
-              <Chip key={m.id} label={m.name} selected={codes.includes(m.code)} onPress={() => toggleCode(m.code)} />
-            ))}
-          </View>
-        </Field>
+        <MarkerPicker
+          label="Molécules à doser"
+          markers={markers}
+          value={codes}
+          onChange={changeCodes}
+          onMarkersChange={onMarkersChange}
+          error={error}
+        />
       ) : (
         <Field label="Examens à réaliser" error={error}>
           <TextInput

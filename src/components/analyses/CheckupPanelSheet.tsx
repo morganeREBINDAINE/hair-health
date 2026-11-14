@@ -19,6 +19,7 @@ export function CheckupPanelSheet({
   editing,
   markers,
   realizedExams,
+  onMarkersChange,
   onSaved,
 }: {
   visible: boolean;
@@ -26,6 +27,8 @@ export function CheckupPanelSheet({
   editing: CheckupPanel | null;
   markers: LabMarkerDefinition[];
   realizedExams: string[];
+  /** Appelé avec la liste à jour après la création d'une molécule depuis la fiche. */
+  onMarkersChange: (markers: LabMarkerDefinition[]) => void;
   onSaved: (items: CheckupPanel[]) => void;
 }) {
   const [title, setTitle] = useState(editing?.title ?? '');
@@ -93,6 +96,7 @@ export function CheckupPanelSheet({
       <LinkedAnalysesPicker
         markers={markers}
         realizedExams={realizedExams}
+        onMarkersChange={onMarkersChange}
         value={linked}
         onChange={(v) => {
           setLinked(v);

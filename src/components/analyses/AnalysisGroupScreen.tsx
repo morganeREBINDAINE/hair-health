@@ -251,6 +251,7 @@ export function AnalysisGroupScreen({ kind }: { kind: AnalysisGroupKind }) {
           onClose={() => setSheet(null)}
           editing={entry.data}
           markers={markers}
+          onMarkersChange={setMarkers}
           realizedExams={realizedExams}
           onSaved={(items) => {
             const found = items.find((p) => p.id === entry.data.id);
@@ -265,6 +266,7 @@ export function AnalysisGroupScreen({ kind }: { kind: AnalysisGroupKind }) {
           onClose={() => setSheet(null)}
           editing={entry.data}
           markers={markers}
+          onMarkersChange={setMarkers}
           realizedExams={realizedExams}
           onSaved={(items) => {
             const found = items.find((p) => p.id === entry.data.id);

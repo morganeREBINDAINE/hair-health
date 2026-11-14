@@ -328,6 +328,7 @@ export default function AnalysesScreen() {
           onClose={() => setPathologySheet(null)}
           editing={null}
           markers={markers}
+          onMarkersChange={setMarkers}
           realizedExams={realizedExams}
           onSaved={setPathologies}
         />
@@ -339,6 +340,7 @@ export default function AnalysesScreen() {
           onClose={() => setPanelSheet(null)}
           editing={null}
           markers={markers}
+          onMarkersChange={setMarkers}
           realizedExams={realizedExams}
           onSaved={setPanels}
         />
@@ -375,6 +377,7 @@ export default function AnalysesScreen() {
           initialKind={planSheet.kind}
           editing={planSheet.editing}
           markers={markers}
+          onMarkersChange={setMarkers}
           onSave={savePlan}
         />
       )}
