@@ -1,12 +1,12 @@
 import React, { useState, useCallback } from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
-import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { DailyEntryForm } from '../components/DailyEntryForm';
-import { AppText, Badge, Card, IconCircle, ScreenHeader } from '../components/ui';
+import { AppText, Badge, ScreenHeader } from '../components/ui';
 import { Palette, Radius, Elevation } from '../constants/theme';
 import { StorageService } from '../services/storageService';
-import { todayIso, shiftIso, dayShort, dayNum, longDay } from '../lib/dates';
+import { todayIso, shiftIso, dayShort, dayNum } from '../lib/dates';
 
 export default function EntryScreen() {
   const params = useLocalSearchParams<{ date?: string }>();
@@ -31,94 +31,64 @@ export default function EntryScreen() {
     }, [loadLogged, params.date])
   );
 
-  // Jours consécutifs saisis jusqu'à aujourd'hui (ou hier si aujourd'hui n'est pas encore noté)
-  let streak = 0;
-  let cursor = loggedDates.has(todayStr) ? todayStr : shiftIso(todayStr, -1);
-  while (loggedDates.has(cursor)) {
-    streak++;
-    cursor = shiftIso(cursor, -1);
-  }
-
   const isToday = selectedDate === todayStr;
   const strip = Array.from({ length: 7 }).map((_, i) => shiftIso(selectedDate, i - 3));
-  const recent = Array.from({ length: 5 }).map((_, i) => shiftIso(todayStr, i - 4));
 
   const header = (
-    <View style={{ gap: 16 }}>
-      <View style={styles.rowBetween}>
-        <View style={{ flex: 1 }}>
-          <AppText variant="headlineLg">Journal du jour</AppText>
-          <AppText variant="bodyMd" color={Palette.textMuted}>
-            {longDay(selectedDate)} · remplissage doux & guidé
-          </AppText>
-        </View>
-        {isToday ? (
-          <Badge label="Aujourd'hui" tone="lime" dot />
-        ) : (
-          <Pressable onPress={() => setSelectedDate(todayStr)}>
-            <Badge label="Revenir à aujourd'hui" />
+    <View style={styles.strip}>
+      <Pressable
+        style={styles.arrow}
+        onPress={() => setSelectedDate(shiftIso(selectedDate, -1))}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel="Jour précédent">
+        <ChevronLeft size={18} color={Palette.text} />
+      </Pressable>
+      {strip.map((d) => {
+        const active = d === selectedDate;
+        return (
+          <Pressable
+            key={d}
+            onPress={() => setSelectedDate(d)}
+            style={[styles.stripDay, active && styles.stripDayActive]}>
+            <AppText variant="labelSm" color={active ? Palette.lime : Palette.textMuted}>
+              {dayShort(d)}
+            </AppText>
+            <AppText variant="labelMd" color={active ? '#FFFFFF' : Palette.text}>
+              {dayNum(d)}
+            </AppText>
+            <View
+              style={[
+                styles.loggedDot,
+                { backgroundColor: loggedDates.has(d) ? (active ? Palette.lime : Palette.primary) : 'transparent' },
+              ]}
+            />
           </Pressable>
-        )}
-      </View>
-
-      <View style={styles.strip}>
-        <Pressable style={styles.arrow} onPress={() => setSelectedDate(shiftIso(selectedDate, -1))} hitSlop={6}>
-          <ChevronLeft size={18} color={Palette.text} />
-        </Pressable>
-        {strip.map((d) => {
-          const active = d === selectedDate;
-          return (
-            <Pressable
-              key={d}
-              onPress={() => setSelectedDate(d)}
-              style={[styles.stripDay, active && styles.stripDayActive]}>
-              <AppText variant="labelSm" color={active ? Palette.lime : Palette.textMuted}>
-                {dayShort(d)}
-              </AppText>
-              <AppText variant="labelMd" color={active ? '#FFFFFF' : Palette.text}>
-                {dayNum(d)}
-              </AppText>
-              <View
-                style={[
-                  styles.loggedDot,
-                  { backgroundColor: loggedDates.has(d) ? (active ? Palette.lime : Palette.primary) : 'transparent' },
-                ]}
-              />
-            </Pressable>
-          );
-        })}
-        <Pressable style={styles.arrow} onPress={() => setSelectedDate(shiftIso(selectedDate, 1))} hitSlop={6}>
-          <ChevronRight size={18} color={Palette.text} />
-        </Pressable>
-      </View>
-
-      <Card style={styles.streakCard}>
-        <IconCircle icon={CalendarDays} size={40} bg={Palette.limeSoft} color={Palette.primary} />
-        <View style={{ flex: 1 }}>
-          <AppText variant="labelMd">Continuité</AppText>
-          <AppText variant="bodySm" color={Palette.textMuted}>
-            {streak > 0 ? `${streak} jour${streak > 1 ? 's' : ''} consécutif${streak > 1 ? 's' : ''} complété${streak > 1 ? 's' : ''}` : 'Commence ta série aujourd’hui'}
-          </AppText>
-        </View>
-        <View style={styles.streakDots}>
-          {recent.map((d) => {
-            const done = loggedDates.has(d);
-            return (
-              <View key={d} style={[styles.streakDot, done ? { backgroundColor: Palette.lime } : null]}>
-                <AppText variant="labelSm" color={done ? Palette.onLime : Palette.textMuted} style={{ fontSize: 10 }}>
-                  {dayShort(d).charAt(0)}
-                </AppText>
-              </View>
-            );
-          })}
-        </View>
-      </Card>
+        );
+      })}
+      <Pressable
+        style={styles.arrow}
+        onPress={() => setSelectedDate(shiftIso(selectedDate, 1))}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel="Jour suivant">
+        <ChevronRight size={18} color={Palette.text} />
+      </Pressable>
     </View>
   );
 
   return (
     <View style={styles.screen}>
-      <ScreenHeader title="Journal" />
+      <ScreenHeader
+        title="Journal"
+        right={
+          isToday ? undefined : (
+            <Pressable onPress={() => setSelectedDate(todayStr)} hitSlop={8} accessibilityRole="button">
+              <Badge label="Revenir à aujourd'hui" />
+            </Pressable>
+          )
+        }
+      />
       <DailyEntryForm key={selectedDate} selectedDate={selectedDate} header={header} onSaved={loadLogged} />
     </View>
   );
@@ -126,7 +96,6 @@ export default function EntryScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: Palette.canvas },
-  rowBetween: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
   strip: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   arrow: {
     width: 30,
@@ -145,14 +114,4 @@ const styles = StyleSheet.create({
   },
   stripDayActive: { backgroundColor: Palette.obsidian, ...Elevation.dark },
   loggedDot: { width: 5, height: 5, borderRadius: 3, marginTop: 2 },
-  streakCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: Radius.lg },
-  streakDots: { flexDirection: 'row', gap: 4 },
-  streakDot: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: Palette.container,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 });

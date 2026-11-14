@@ -48,6 +48,7 @@ export const ExcelService = {
           row['Coupe effectuée'] = log.haircutDone ? 'Oui' : 'Non';
           row['Notes Coupe'] = log.haircutNotes || '-';
           row['Pose de Henné'] = log.hennaDone ? 'Oui' : 'Non';
+          row['Note cheveux'] = log.hairNote || '-';
         }
 
         if (options.includeSymptoms) {
@@ -55,6 +56,7 @@ export const ExcelService = {
           row['Boule dans la gorge'] = log.lumpInThroat ? 'Oui' : 'Non';
           row['Grosse dispute'] = log.conflictWithHusband ? 'Oui' : 'Non';
           row['Description dispute'] = log.conflictNote || '-';
+          row['Note état mental'] = log.mentalNote || '-';
         }
 
         if (options.includeMedications) {

@@ -28,15 +28,17 @@ export interface DailyLog {
   lumpInThroat: boolean; // Boule dans la gorge
   conflictWithHusband: boolean; // Grosses disputes avec mon mari
   conflictNote?: string; // Description de la dispute (optionnel : absent des journaux mis en cache avant la fonctionnalité)
+  mentalNote?: string; // Note de la carte « Anxiété & état mental »
   hairLossAmount: number | null; // Chute de cheveux en nombre estimé
   haircutDone: boolean;
-  haircutNotes: string;
+  haircutNotes: string; // Plus saisi depuis la note de la carte cheveux, conservé pour l'historique
+  hairNote?: string; // Note de la carte « Cheveux & soins »
   hairWashDone: boolean;
   shampooType: ShampooType | null;
   hennaDone: boolean;
   sleepHours: number | null;
   fatigueLevel: FatigueLevel | null;
-  notes?: string;
+  notes?: string; // Ancienne note du jour générale : plus saisie, conservée telle quelle
   medications: DailyMedicationItem[];
   // Suivi menstruel (optionnels : absents des journaux mis en cache avant la fonctionnalité)
   menstrualFlow?: number | null; // 1 à 10, null = pas de règles ce jour-là

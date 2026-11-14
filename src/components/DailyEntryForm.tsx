@@ -9,12 +9,12 @@ import {
   HeartCrack,
   Leaf,
   Moon,
-  NotebookPen,
   Pill,
   Scissors,
   ShowerHead,
   Sparkles,
   Wind,
+  type LucideIcon,
 } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
@@ -37,10 +37,9 @@ import { CycleStatus, DailyLog, DailyMedicationItem, FatigueLevel, MedicationDef
 import {
   AppText,
   Badge,
-  Card,
   Chip,
+  CollapsibleCard,
   PillButton,
-  SectionHeader,
   Segmented,
   SkeletonCard,
   Toggle,
@@ -56,12 +55,33 @@ interface DailyEntryFormProps {
   header?: React.ReactNode;
 }
 
+type SectionKey = 'cycle' | 'mental' | 'sleep' | 'meds' | 'hair';
 
-const SLEEP_QUICK: number[] = [5, 6, 7, 8, 9];
-const CONFLICT_NOTE_MAX_LENGTH = 500;
+const SECTION_TITLES: Record<SectionKey, string> = {
+  cycle: 'Cycle menstruel',
+  mental: 'Anxiété & état mental',
+  sleep: 'Sommeil & fatigue',
+  meds: 'Traitements & suppléments',
+  hair: 'Cheveux & soins',
+};
 
-function cycleSubtitle(status: CycleStatus | null): string {
-  if (!status) return '';
+const ALL_EXPANDED: Record<SectionKey, boolean> = { cycle: false, mental: false, sleep: false, meds: false, hair: false };
+
+const SLEEP_QUICK: number[] = [6, 6.5, 7, 7.5, 8];
+const SECTION_NOTE_MAX_LENGTH = 500;
+
+/** « 7.5 » → « 7,5 » */
+const formatHours = (h: number) => String(h).replace('.', ',');
+
+/** Heures de sommeil saisies (virgule ou point) ; null si vide, NaN si invalide. */
+function parseHours(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  return Number(trimmed.replace(',', '.'));
+}
+
+function cycleSubtitle(status: CycleStatus | null): string | undefined {
+  if (!status) return undefined;
   switch (status.kind) {
     case 'ongoing':
       return `Jour ${status.day} des règles`;
@@ -70,38 +90,56 @@ function cycleSubtitle(status: CycleStatus | null): string {
     case 'late':
       return `Retard de ${status.daysLate} jour${status.daysLate > 1 ? 's' : ''}`;
     default:
-      return 'Déclaration du début des règles';
+      return undefined;
   }
 }
 
 function anxietyBadge(score: number | null): { label: string; tone: BadgeTone } {
   if (score === null) return { label: 'Non renseigné', tone: 'neutral' };
-  if (score === 0) return { label: `0 / 10 · Paisible`, tone: 'lime' };
-  if (score <= 3) return { label: `${score} / 10 · Léger`, tone: 'limeSoft' };
-  if (score <= 6) return { label: `${score} / 10 · Modéré`, tone: 'lime' };
-  if (score <= 8) return { label: `${score} / 10 · Élevé`, tone: 'coralSoft' };
-  return { label: `${score} / 10 · Aigu`, tone: 'coral' };
+  const label = `${score} / 10`;
+  if (score === 0) return { label, tone: 'lime' };
+  if (score <= 3) return { label, tone: 'limeSoft' };
+  if (score <= 6) return { label, tone: 'lime' };
+  if (score <= 8) return { label, tone: 'coralSoft' };
+  return { label, tone: 'coral' };
+}
+
+/** Une carte déjà remplie s'ouvre repliée. */
+function collapsedFromLog(log: DailyLog | null): Record<SectionKey, boolean> {
+  if (!log) return ALL_EXPANDED;
+  return {
+    cycle: hasMenstrualData(log),
+    mental:
+      log.anxietyScore !== null || log.lumpInThroat || log.conflictWithHusband || !!log.mentalNote?.trim(),
+    sleep: log.sleepHours != null || log.fatigueLevel != null,
+    meds: true,
+    hair:
+      log.hairLossAmount !== null || log.hairWashDone || log.haircutDone || log.hennaDone || !!log.hairNote?.trim(),
+  };
 }
 
 export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, onSaved, header }) => {
   const [loading, setLoading] = useState(true);
   const initialSyncing = useInitialSyncing();
   const [saving, setSaving] = useState(false);
+  const [collapsed, setCollapsed] = useState<Record<SectionKey, boolean>>(ALL_EXPANDED);
 
   const [anxietyScore, setAnxietyScore] = useState<number | null>(null);
   const [lumpInThroat, setLumpInThroat] = useState(false);
   const [conflictWithHusband, setConflictWithHusband] = useState(false);
   const [conflictNote, setConflictNote] = useState('');
+  const [mentalNote, setMentalNote] = useState('');
 
   const [hairLossAmount, setHairLossAmount] = useState<string>('');
   const [haircutDone, setHaircutDone] = useState(false);
-  const [haircutNotes, setHaircutNotes] = useState('');
   const [hairWashDone, setHairWashDone] = useState(false);
   const [shampooType, setShampooType] = useState<ShampooType | null>(null);
   const [hennaDone, setHennaDone] = useState(false);
+  const [hairNote, setHairNote] = useState('');
 
-  const [hasNote, setHasNote] = useState(false);
-  const [note, setNote] = useState('');
+  // Champs qui ne sont plus saisis : leur valeur existante est conservée telle quelle à l'enregistrement
+  const [legacyNote, setLegacyNote] = useState('');
+  const [legacyHaircutNotes, setLegacyHaircutNotes] = useState('');
 
   const [sleepHours, setSleepHours] = useState<string>('');
   const [fatigueLevel, setFatigueLevel] = useState<FatigueLevel | null>(null);
@@ -110,7 +148,9 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
   const [medications, setMedications] = useState<DailyMedicationItem[]>([]);
   const [newMedName, setNewMedName] = useState('');
   const [newMedDosage, setNewMedDosage] = useState('');
+  const [newMedNameError, setNewMedNameError] = useState<string | undefined>();
   const [showAddMed, setShowAddMed] = useState(false);
+  const [addingMed, setAddingMed] = useState(false);
 
   // Suivi menstruel
   const [cycleCardVisible, setCycleCardVisible] = useState(false);
@@ -182,18 +222,21 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
         setLumpInThroat(existingLog.lumpInThroat);
         setConflictWithHusband(existingLog.conflictWithHusband);
         setConflictNote(existingLog.conflictNote ?? '');
+        setMentalNote(existingLog.mentalNote ?? '');
         setHairLossAmount(existingLog.hairLossAmount !== null ? String(existingLog.hairLossAmount) : '');
         setHaircutDone(existingLog.haircutDone);
-        setHaircutNotes(existingLog.haircutNotes || '');
+        setLegacyHaircutNotes(existingLog.haircutNotes || '');
         setHairWashDone(existingLog.hairWashDone);
         setShampooType(existingLog.shampooType);
         setHennaDone(existingLog.hennaDone);
+        setHairNote(existingLog.hairNote ?? '');
         setSleepHours(
-          existingLog.sleepHours !== null && existingLog.sleepHours !== undefined ? String(existingLog.sleepHours) : ''
+          existingLog.sleepHours !== null && existingLog.sleepHours !== undefined
+            ? formatHours(existingLog.sleepHours)
+            : ''
         );
         setFatigueLevel(existingLog.fatigueLevel ?? null);
-        setNote(existingLog.notes ?? '');
-        setHasNote(!!existingLog.notes?.trim());
+        setLegacyNote(existingLog.notes ?? '');
 
         const medMap = new Map(existingLog.medications.map((m) => [m.name, m]));
         const mergedMeds: DailyMedicationItem[] = defs.map((def) => {
@@ -206,20 +249,23 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
         setLumpInThroat(false);
         setConflictWithHusband(false);
         setConflictNote('');
+        setMentalNote('');
         setHairLossAmount('');
         setHaircutDone(false);
-        setHaircutNotes('');
+        setLegacyHaircutNotes('');
         setHairWashDone(false);
         setShampooType(null);
         setHennaDone(false);
+        setHairNote('');
         setSleepHours('');
         setFatigueLevel(null);
-        setNote('');
-        setHasNote(false);
+        setLegacyNote('');
         setMedications(defs.map((def) => ({ name: def.name, taken: def.isPrechecked, dosage: def.defaultDosage })));
       }
+      setCollapsed(collapsedFromLog(existingLog));
     } catch (e) {
       console.error('Erreur chargement journal:', e);
+      Toast.error('Impossible de charger la journée');
     } finally {
       setLoading(false);
     }
@@ -250,7 +296,12 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
   };
 
   const handleAddNewMed = async () => {
-    if (!newMedName.trim()) return;
+    if (addingMed) return;
+    if (!newMedName.trim()) {
+      setNewMedNameError('Indique le nom du complément.');
+      return;
+    }
+    setAddingMed(true);
     try {
       const updatedDefs = await StorageService.addMedication(newMedName, newMedDosage, false);
       setMedDefinitions(updatedDefs);
@@ -260,10 +311,12 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
       setShowAddMed(false);
     } catch {
       Toast.error('Connexion requise pour ajouter un complément');
+    } finally {
+      setAddingMed(false);
     }
   };
 
-  // Erreurs de saisie du cycle, affichées sous les champs concernés
+  // ── Erreurs de saisie, affichées sous les champs concernés ──
   const cycleErrors: { flow?: string; note?: string; time?: string } = {};
   if (cycleCardVisible) {
     if (periodToday && flow === null) cycleErrors.flow = "Indique l'intensité du flux (1 à 10).";
@@ -277,26 +330,78 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
         cycleErrors.time = "L'heure de fin ne peut pas être dans le futur.";
     }
   }
-  const hasCycleErrors = Object.keys(cycleErrors).length > 0;
 
+  const tooLong = (text: string) =>
+    text.length > SECTION_NOTE_MAX_LENGTH ? `La note ne doit pas dépasser ${SECTION_NOTE_MAX_LENGTH} caractères.` : undefined;
   const conflictNoteError =
-    conflictWithHusband && conflictNote.length > CONFLICT_NOTE_MAX_LENGTH
-      ? `La description ne doit pas dépasser ${CONFLICT_NOTE_MAX_LENGTH} caractères.`
+    conflictWithHusband && conflictNote.length > SECTION_NOTE_MAX_LENGTH
+      ? `La description ne doit pas dépasser ${SECTION_NOTE_MAX_LENGTH} caractères.`
       : undefined;
-  const hasFormErrors = hasCycleErrors || !!conflictNoteError;
+  const mentalNoteError = tooLong(mentalNote);
+  const hairNoteError = tooLong(hairNote);
+
+  const sleepValue = parseHours(sleepHours);
+  const sleepError =
+    sleepValue !== null && (isNaN(sleepValue) || sleepValue < 0 || sleepValue > 24)
+      ? "Indique un nombre d'heures entre 0 et 24, ex : 7,5."
+      : undefined;
+
+  const hairLossTrimmed = hairLossAmount.trim();
+  const hairLossError =
+    hairLossTrimmed !== '' && !/^\d+$/.test(hairLossTrimmed) ? 'Indique un nombre entier, ex : 35.' : undefined;
+  const hairLossValue = hairLossTrimmed !== '' && !hairLossError ? parseInt(hairLossTrimmed, 10) : null;
+
+  const sectionErrors: Record<SectionKey, boolean> = {
+    cycle: Object.keys(cycleErrors).length > 0,
+    mental: !!conflictNoteError || !!mentalNoteError,
+    sleep: !!sleepError,
+    meds: false,
+    hair: !!hairLossError || !!hairNoteError,
+  };
+
+  // ── Repli des cartes ──
+  const sectionOrder: SectionKey[] = [...(cycleCardVisible ? (['cycle'] as const) : []), 'mental', 'sleep', 'meds', 'hair'];
+  const erroredSections = sectionOrder.filter((k) => sectionErrors[k]);
+  const hasFormErrors = erroredSections.length > 0;
+
+  // Une carte en erreur reste ouverte pour que l'erreur soit visible
+  const isExpanded = (key: SectionKey) => !collapsed[key] || sectionErrors[key];
+  const toggleSection = (key: SectionKey) => setCollapsed((prev) => ({ ...prev, [key]: !prev[key] }));
+
+  /** « Terminé » : replie la carte et ouvre la suivante. */
+  const finishSection = (key: SectionKey) => {
+    const next = sectionOrder[sectionOrder.indexOf(key) + 1];
+    setCollapsed((prev) => ({ ...prev, [key]: true, ...(next ? { [next]: false } : {}) }));
+  };
+
+  const doneButton = (key: SectionKey) => (
+    <PillButton
+      label="Terminé"
+      icon={Check}
+      variant="ghost"
+      compact
+      disabled={sectionErrors[key]}
+      onPress={() => finishSection(key)}
+    />
+  );
 
   const handleDeclarePeriod = () => {
     setCycleCardVisible(true);
     setPeriodToday(true);
+    setPeriodEnded(false);
+    setCollapsed((prev) => ({ ...prev, cycle: false }));
+  };
+
+  const handlePeriodTodayChange = (value: boolean) => {
+    setPeriodToday(value);
+    // « Plus de règles » n'est proposé que les jours sans règles
+    if (value) setPeriodEnded(false);
   };
 
   const handleSave = async () => {
-    if (hasFormErrors) return;
+    if (hasFormErrors || saving) return;
     setSaving(true);
     try {
-      const parsedHairLoss = hairLossAmount.trim() === '' ? null : parseInt(hairLossAmount, 10);
-      const parsedSleep = sleepHours.trim() === '' ? null : parseFloat(sleepHours.replace(',', '.'));
-
       const log: DailyLog = {
         date: selectedDate,
         anxietyScore,
@@ -304,16 +409,17 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
         conflictWithHusband,
         // Dispute décochée : la description est effacée
         conflictNote: conflictWithHusband ? conflictNote.trim() : '',
-        hairLossAmount: isNaN(parsedHairLoss as number) ? null : parsedHairLoss,
+        mentalNote: mentalNote.trim(),
+        hairLossAmount: hairLossValue,
         haircutDone,
-        haircutNotes,
+        haircutNotes: legacyHaircutNotes,
         hairWashDone,
         shampooType: hairWashDone ? shampooType : null,
         hennaDone,
-        sleepHours: isNaN(parsedSleep as number) ? null : parsedSleep,
+        hairNote: hairNote.trim(),
+        sleepHours: sleepValue,
         fatigueLevel,
-        // Case décochée : la note est effacée
-        notes: hasNote ? note.trim() : '',
+        notes: legacyNote,
         medications,
         menstrualFlow: cycleCardVisible && periodToday ? flow : null,
         menstrualPain: cycleCardVisible && periodToday ? pain : null,
@@ -356,20 +462,20 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
           pointerEvents={loading ? 'none' : 'auto'}>
           {/* ── 0. Cycle menstruel (proposé seulement au bon moment) ── */}
           {cycleCardVisible && (
-            <Card style={styles.section}>
-              <SectionHeader
-                icon={Droplet}
-                iconBg={Palette.raspberrySoft}
-                iconColor={Palette.raspberry}
-                title="Cycle menstruel"
-                subtitle={cycleSubtitle(cycleStatus)}
-              />
+            <CollapsibleCard
+              icon={Droplet}
+              iconBg={Palette.raspberrySoft}
+              iconColor={Palette.raspberry}
+              title={SECTION_TITLES.cycle}
+              subtitle={cycleSubtitle(cycleStatus)}
+              right={periodToday ? <Badge label="Menstrues" tone="raspberry" /> : undefined}
+              expanded={isExpanded('cycle')}
+              onToggle={() => toggleSection('cycle')}>
               <ToggleRow
-                icon={Droplet}
                 title="Règles aujourd'hui"
                 subtitle="Flux, douleur et note du jour"
                 value={periodToday}
-                onValueChange={setPeriodToday}
+                onValueChange={handlePeriodTodayChange}
                 activeColor={Palette.raspberry}
                 activeBg={Palette.raspberrySoft}
               />
@@ -423,41 +529,33 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
                     />
                   </View>
 
-                  <View style={{ gap: 6 }}>
-                    <TextInput
-                      style={[inputStyle, styles.noteInput]}
-                      value={periodNote}
-                      onChangeText={setPeriodNote}
-                      placeholder="Petite note (ex : crampes le matin)"
-                      placeholderTextColor={Palette.textMuted}
-                      multiline
-                    />
-                    <View style={styles.rowBetween}>
-                      {cycleErrors.note ? <FieldError text={cycleErrors.note} /> : <View />}
-                      <AppText
-                        variant="bodySm"
-                        color={periodNote.length > NOTE_MAX_LENGTH ? Palette.error : Palette.textMuted}>
-                        {periodNote.length} / {NOTE_MAX_LENGTH}
-                      </AppText>
-                    </View>
-                  </View>
+                  <NoteField
+                    value={periodNote}
+                    onChangeText={setPeriodNote}
+                    placeholder="Petite note (ex : crampes le matin)"
+                    maxLength={NOTE_MAX_LENGTH}
+                    error={cycleErrors.note}
+                  />
                 </View>
               )}
 
-              <ToggleRow
-                icon={Clock}
-                title="Plus de règles"
-                subtitle="Les règles se sont arrêtées aujourd'hui"
-                value={periodEnded}
-                onValueChange={setPeriodEnded}
-                activeColor={Palette.raspberry}
-                activeBg={Palette.raspberrySoft}
-              />
+              {/* « Plus de règles » : seulement les jours sans règles (ou fin déjà saisie sur un ancien journal) */}
+              {(!periodToday || periodEnded) && (
+                <ToggleRow
+                  icon={Clock}
+                  title="Plus de règles"
+                  subtitle="Les règles se sont arrêtées aujourd'hui"
+                  value={periodEnded}
+                  onValueChange={setPeriodEnded}
+                  activeColor={Palette.raspberry}
+                  activeBg={Palette.raspberrySoft}
+                />
+              )}
               {periodEnded && (
                 <View style={{ gap: 6 }}>
                   <AppText variant="labelMd">Heure de fin</AppText>
                   <TextInput
-                    style={inputStyle}
+                    style={[inputStyle, styles.input]}
                     value={endTime}
                     onChangeText={setEndTime}
                     placeholder="Ex : 14:30"
@@ -473,18 +571,19 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
                   )}
                 </View>
               )}
-            </Card>
+              {doneButton('cycle')}
+            </CollapsibleCard>
           )}
 
           {/* ── 1. Anxiété & état mental ── */}
-          <Card style={styles.section}>
-            <SectionHeader
-              icon={Brain}
-              iconBg={Palette.coralSoft}
-              iconColor={Palette.coralDeep}
-              title="Anxiété & état mental"
-              right={<Badge label={anxiety.label} tone={anxiety.tone} />}
-            />
+          <CollapsibleCard
+            icon={Brain}
+            iconBg={Palette.coralSoft}
+            iconColor={Palette.coralDeep}
+            title={SECTION_TITLES.mental}
+            right={<Badge label={anxiety.label} tone={anxiety.tone} />}
+            expanded={isExpanded('mental')}
+            onToggle={() => toggleSection('mental')}>
             <View style={{ gap: 8 }}>
               <View style={styles.rowBetween}>
                 <AppText variant="bodySm" color={Palette.textMuted}>
@@ -533,83 +632,89 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
               activeBg={Palette.coralSoft}
             />
             {conflictWithHusband && (
-              <View style={{ gap: 6 }}>
-                <TextInput
-                  style={[inputStyle, styles.noteInput]}
-                  value={conflictNote}
-                  onChangeText={setConflictNote}
-                  placeholder="Décris la dispute (facultatif)"
-                  placeholderTextColor={Palette.textMuted}
-                  multiline
-                />
-                <View style={styles.rowBetween}>
-                  {conflictNoteError ? <FieldError text={conflictNoteError} /> : <View />}
-                  <AppText
-                    variant="bodySm"
-                    color={conflictNote.length > CONFLICT_NOTE_MAX_LENGTH ? Palette.error : Palette.textMuted}>
-                    {conflictNote.length} / {CONFLICT_NOTE_MAX_LENGTH}
-                  </AppText>
-                </View>
-              </View>
+              <NoteField
+                value={conflictNote}
+                onChangeText={setConflictNote}
+                placeholder="Décris la dispute (facultatif)"
+                maxLength={SECTION_NOTE_MAX_LENGTH}
+                error={conflictNoteError}
+              />
             )}
-          </Card>
+            <NoteField
+              label="Note"
+              value={mentalNote}
+              onChangeText={setMentalNote}
+              placeholder="Ressenti, contexte… (facultatif)"
+              maxLength={SECTION_NOTE_MAX_LENGTH}
+              error={mentalNoteError}
+            />
+            {doneButton('mental')}
+          </CollapsibleCard>
 
           {/* ── 2. Sommeil & fatigue ── */}
-          <Card style={styles.section}>
-            <SectionHeader
-              icon={Moon}
-              title="Sommeil & fatigue"
-              subtitle="Nuit dernière et état au réveil"
-              right={sleepHours ? <Badge label={`${sleepHours} h`} tone="neutral" /> : undefined}
-            />
+          <CollapsibleCard
+            icon={Moon}
+            title={SECTION_TITLES.sleep}
+            right={
+              sleepValue !== null && !sleepError ? <Badge label={`${formatHours(sleepValue)} h`} tone="neutral" /> : undefined
+            }
+            expanded={isExpanded('sleep')}
+            onToggle={() => toggleSection('sleep')}>
             <View style={{ gap: 10 }}>
               <AppText variant="labelMd">Heures de sommeil</AppText>
               <View style={styles.wrap}>
-                {SLEEP_QUICK.map((h) => (
-                  <Chip
-                    key={h}
-                    label={`${h} h`}
-                    selected={sleepHours === String(h)}
-                    onPress={() => setSleepHours(sleepHours === String(h) ? '' : String(h))}
-                    style={styles.flatChip}
-                  />
-                ))}
+                {SLEEP_QUICK.map((h) => {
+                  const selected = sleepValue === h;
+                  return (
+                    <Chip
+                      key={h}
+                      label={`${formatHours(h)} h`}
+                      selected={selected}
+                      onPress={() => setSleepHours(selected ? '' : formatHours(h))}
+                      style={!selected && styles.flatChip}
+                    />
+                  );
+                })}
               </View>
               <TextInput
-                style={inputStyle}
+                style={[inputStyle, styles.input]}
                 keyboardType="decimal-pad"
                 value={sleepHours}
                 onChangeText={setSleepHours}
-                placeholder="Ou valeur précise, ex : 7.5"
+                placeholder="Ou valeur précise, ex : 5,5"
                 placeholderTextColor={Palette.textMuted}
               />
+              {sleepError && <FieldError text={sleepError} />}
             </View>
             <View style={{ gap: 10 }}>
               <AppText variant="labelMd">Fatigue au réveil</AppText>
               <View style={styles.wrap}>
-                {FATIGUE_OPTIONS.map((opt) => (
-                  <Chip
-                    key={opt.id}
-                    label={opt.label}
-                    selected={fatigueLevel === opt.id}
-                    onPress={() => setFatigueLevel(fatigueLevel === opt.id ? null : opt.id)}
-                    style={styles.flatChip}
-                  />
-                ))}
+                {FATIGUE_OPTIONS.map((opt) => {
+                  const selected = fatigueLevel === opt.id;
+                  return (
+                    <Chip
+                      key={opt.id}
+                      label={opt.label}
+                      selected={selected}
+                      onPress={() => setFatigueLevel(selected ? null : opt.id)}
+                      style={!selected && styles.flatChip}
+                    />
+                  );
+                })}
               </View>
             </View>
-          </Card>
+            {doneButton('sleep')}
+          </CollapsibleCard>
 
           {/* ── 3. Traitements & suppléments ── */}
-          <Card style={styles.section}>
-            <SectionHeader
-              icon={Pill}
-              iconBg={Palette.limeSoft}
-              iconColor={Palette.primary}
-              title="Traitements & suppléments"
-              subtitle="Coche ce qui a été pris aujourd'hui"
-              right={<Badge label={`${takenCount} / ${medications.length} pris`} tone="limeSoft" />}
-            />
+          <CollapsibleCard
+            icon={Pill}
+            iconBg={Palette.limeSoft}
+            iconColor={Palette.primary}
+            title={SECTION_TITLES.meds}
+            right={<Badge label={`${takenCount} / ${medications.length} pris`} tone="limeSoft" />}
+            expanded={isExpanded('meds')}
+            onToggle={() => toggleSection('meds')}>
             <View style={{ gap: 8 }}>
               {medications.map((item, index) => {
                 const isForcapil = item.name.toLowerCase().includes('forcapil');
@@ -661,126 +766,112 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
               <View style={styles.addMed}>
                 <AppText variant="labelMd">Nouveau complément</AppText>
                 <TextInput
-                  style={[inputStyle, styles.inputOnLow]}
+                  style={[inputStyle, styles.input, styles.inputOnLow]}
                   value={newMedName}
-                  onChangeText={setNewMedName}
+                  onChangeText={(v) => {
+                    setNewMedName(v);
+                    if (newMedNameError) setNewMedNameError(undefined);
+                  }}
                   placeholder="Nom (ex : Zinc, Huile d'onagre…)"
                   placeholderTextColor={Palette.textMuted}
+                  editable={!addingMed}
                 />
+                {newMedNameError && <FieldError text={newMedNameError} />}
                 <TextInput
-                  style={[inputStyle, styles.inputOnLow]}
+                  style={[inputStyle, styles.input, styles.inputOnLow]}
                   value={newMedDosage}
                   onChangeText={setNewMedDosage}
                   placeholder="Dosage habituel (ex : 1 gélule)"
                   placeholderTextColor={Palette.textMuted}
+                  editable={!addingMed}
                 />
                 <View style={styles.addMedActions}>
-                  <PillButton label="Annuler" variant="ghost" compact onPress={() => setShowAddMed(false)} style={{ flex: 1 }} />
-                  <PillButton label="Ajouter" variant="lime" icon={Check} compact onPress={handleAddNewMed} style={{ flex: 1 }} />
+                  <PillButton
+                    label="Annuler"
+                    variant="ghost"
+                    compact
+                    disabled={addingMed}
+                    onPress={() => {
+                      setShowAddMed(false);
+                      setNewMedNameError(undefined);
+                    }}
+                    style={{ flex: 1 }}
+                  />
+                  <PillButton
+                    label="Ajouter"
+                    variant="lime"
+                    icon={Check}
+                    compact
+                    loading={addingMed}
+                    onPress={handleAddNewMed}
+                    style={{ flex: 1 }}
+                  />
                 </View>
               </View>
             )}
-          </Card>
+            {doneButton('meds')}
+          </CollapsibleCard>
 
           {/* ── 4. Cheveux & soins ── */}
-          <Card style={styles.section}>
-            <SectionHeader
-              icon={Sparkles}
-              iconBg={Palette.limeSoft}
-              iconColor={Palette.primary}
-              title="Cheveux & soins"
-              subtitle="Suivi de la santé"
-            />
+          <CollapsibleCard
+            icon={Sparkles}
+            iconBg={Palette.limeSoft}
+            iconColor={Palette.primary}
+            title={SECTION_TITLES.hair}
+            right={
+              hairLossValue !== null ? (
+                <Badge label={`${hairLossValue} cheveu${hairLossValue > 1 ? 'x' : ''}`} tone="neutral" />
+              ) : undefined
+            }
+            expanded={isExpanded('hair')}
+            onToggle={() => toggleSection('hair')}>
+            <ToggleRow icon={ShowerHead} title="Lavage des cheveux" value={hairWashDone} onValueChange={setHairWashDone} />
+            {hairWashDone && (
+              <View style={styles.wrap}>
+                {SHAMPOO_OPTIONS.map((opt) => {
+                  const selected = shampooType === opt.id;
+                  return (
+                    <Chip
+                      key={opt.id}
+                      label={opt.label}
+                      icon={Droplets}
+                      selected={selected}
+                      onPress={() => setShampooType(selected ? null : opt.id)}
+                      style={!selected && styles.flatChip}
+                    />
+                  );
+                })}
+              </View>
+            )}
 
             <View style={{ gap: 10 }}>
-              <AppText variant="labelMd">Chute au réveil brossage + après lavage</AppText>
+              <AppText variant="labelMd">Chute au réveil pré-douche + brossage</AppText>
               <TextInput
-                style={inputStyle}
-                keyboardType="numeric"
+                style={[inputStyle, styles.input]}
+                keyboardType="number-pad"
                 value={hairLossAmount}
                 onChangeText={setHairLossAmount}
                 placeholder="Nombre estimé, ex : 35"
                 placeholderTextColor={Palette.textMuted}
               />
+              {hairLossError && <FieldError text={hairLossError} />}
             </View>
 
-            <ToggleRow icon={ShowerHead} title="Lavage des cheveux" value={hairWashDone} onValueChange={setHairWashDone} />
-            {hairWashDone && (
-              <View style={styles.wrap}>
-                {SHAMPOO_OPTIONS.map((opt) => (
-                  <Chip
-                    key={opt.id}
-                    label={opt.label}
-                    icon={Droplets}
-                    selected={shampooType === opt.id}
-                    onPress={() => setShampooType(shampooType === opt.id ? null : opt.id)}
-                    style={styles.flatChip}
-                  />
-                ))}
-              </View>
-            )}
-
-            <View style={styles.inlineRow}>
-              <View style={styles.inlineLeft}>
-                <Leaf size={18} color={hennaDone ? Palette.primary : Palette.textMuted} />
-                <AppText variant="labelMd">Soin henné</AppText>
-              </View>
-              <Segmented
-                options={[
-                  { id: 'non', label: 'Non' },
-                  { id: 'oui', label: 'Oui' },
-                ]}
-                value={hennaDone ? 'oui' : 'non'}
-                onChange={(v) => setHennaDone(v === 'oui')}
-              />
+            <View style={styles.tilesRow}>
+              <SwitchTile icon={Leaf} label="Soin henné" value={hennaDone} onValueChange={setHennaDone} />
+              <SwitchTile icon={Scissors} label="Coupe de cheveux" value={haircutDone} onValueChange={setHaircutDone} />
             </View>
 
-            <View style={[styles.inlineRow, { flexDirection: 'column', alignItems: 'stretch', gap: 10 }]}>
-              <View style={styles.rowBetween}>
-                <View style={styles.inlineLeft}>
-                  <Scissors size={18} color={haircutDone ? Palette.primary : Palette.textMuted} />
-                  <AppText variant="labelMd">Coupe de cheveux</AppText>
-                </View>
-                <Toggle value={haircutDone} onValueChange={setHaircutDone} />
-              </View>
-              {haircutDone && (
-                <TextInput
-                  style={[inputStyle, { backgroundColor: Palette.card }]}
-                  value={haircutNotes}
-                  onChangeText={setHaircutNotes}
-                  placeholder="Ex : pointes coupées de 1 cm…"
-                  placeholderTextColor={Palette.textMuted}
-                />
-              )}
-            </View>
-          </Card>
-
-          {/* ── 5. Note du jour ── */}
-          <Card style={styles.section}>
-            <SectionHeader
-              icon={NotebookPen}
-              iconBg={Palette.limeSoft}
-              iconColor={Palette.primary}
-              title="Note du jour"
-              subtitle="Facultatif"
+            <NoteField
+              label="Note"
+              value={hairNote}
+              onChangeText={setHairNote}
+              placeholder="Observations, soins… (facultatif)"
+              maxLength={SECTION_NOTE_MAX_LENGTH}
+              error={hairNoteError}
             />
-            <Pressable style={styles.medLeft} onPress={() => setHasNote((v) => !v)} hitSlop={4}>
-              <View style={[styles.checkbox, hasNote && styles.checkboxActive]}>
-                {hasNote && <Check size={14} color={Palette.onLime} strokeWidth={3} />}
-              </View>
-              <AppText variant="labelMd">Ajouter une note</AppText>
-            </Pressable>
-            {hasNote && (
-              <TextInput
-                style={[inputStyle, styles.noteInput]}
-                value={note}
-                onChangeText={setNote}
-                placeholder="Ce que tu veux retenir de cette journée…"
-                placeholderTextColor={Palette.textMuted}
-                multiline
-              />
-            )}
-          </Card>
+            {doneButton('hair')}
+          </CollapsibleCard>
 
           {!cycleCardVisible && (
             <PillButton
@@ -800,14 +891,10 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
               disabled={hasFormErrors}
               onPress={handleSave}
             />
-            {hasCycleErrors && (
+            {hasFormErrors && (
               <AppText variant="bodySm" color={Palette.error} style={{ textAlign: 'center' }}>
-                Corrige la carte « Cycle menstruel » pour enregistrer.
-              </AppText>
-            )}
-            {conflictNoteError && (
-              <AppText variant="bodySm" color={Palette.error} style={{ textAlign: 'center' }}>
-                Raccourcis la description de la dispute pour enregistrer.
+                Corrige {erroredSections.length > 1 ? 'les cartes' : 'la carte'}{' '}
+                {erroredSections.map((k) => `« ${SECTION_TITLES[k]} »`).join(', ')} pour enregistrer.
               </AppText>
             )}
             <AppText variant="bodySm" color={Palette.textMuted} style={{ textAlign: 'center' }}>
@@ -828,6 +915,71 @@ function FieldError({ text }: { text: string }) {
   );
 }
 
+/** Champ de note multiligne avec compteur de caractères et erreur éventuelle. */
+function NoteField({
+  label,
+  value,
+  onChangeText,
+  placeholder,
+  maxLength,
+  error,
+}: {
+  label?: string;
+  value: string;
+  onChangeText: (v: string) => void;
+  placeholder: string;
+  maxLength: number;
+  error?: string;
+}) {
+  return (
+    <View style={{ gap: 6 }}>
+      {label && <AppText variant="labelMd">{label}</AppText>}
+      <TextInput
+        style={[inputStyle, styles.noteInput]}
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={Palette.textMuted}
+        multiline
+      />
+      <View style={styles.rowBetween}>
+        {error ? <FieldError text={error} /> : <View />}
+        <AppText variant="bodySm" color={value.length > maxLength ? Palette.error : Palette.textMuted}>
+          {value.length} / {maxLength}
+        </AppText>
+      </View>
+    </View>
+  );
+}
+
+/** Tuile « icône + libellé + interrupteur », pensée pour être placée côte à côte avec une autre. */
+function SwitchTile({
+  icon: Icon,
+  label,
+  value,
+  onValueChange,
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: boolean;
+  onValueChange: (v: boolean) => void;
+}) {
+  return (
+    <Pressable
+      onPress={() => onValueChange(!value)}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: value }}
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.tile, value && styles.tileActive, pressed && { opacity: 0.8 }]}>
+      <View style={styles.rowBetween}>
+        <Icon size={18} color={value ? Palette.primary : Palette.textMuted} />
+        <Toggle value={value} onValueChange={onValueChange} />
+      </View>
+      <AppText variant="labelMd">{label}</AppText>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Palette.canvas },
   content: {
@@ -840,7 +992,6 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   sections: { gap: Spacing.md },
-  section: { gap: 16 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   flatChip: { backgroundColor: Palette.containerLow, shadowOpacity: 0, elevation: 0 },
@@ -855,6 +1006,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   scaleBtnActive: { backgroundColor: Palette.obsidian },
+  // Android ajoute une marge verticale aux champs : sans la retirer, le texte est rogné en hauteur
+  input: { paddingVertical: 0 },
   medRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -879,14 +1032,15 @@ const styles = StyleSheet.create({
   },
   checkboxActive: { backgroundColor: Palette.lime, borderColor: Palette.lime },
   dosageInput: {
-    minWidth: 92,
-    maxWidth: 130,
-    height: 34,
+    width: '42%',
+    minWidth: 110,
+    height: 38,
+    paddingVertical: 0,
+    paddingHorizontal: 12,
     borderRadius: Radius.full,
     backgroundColor: Palette.card,
-    paddingHorizontal: 12,
     fontFamily: Type.bodySm.fontFamily,
-    fontSize: 12,
+    fontSize: 13,
     color: Palette.textVariant,
     textAlign: 'center',
   },
@@ -901,7 +1055,15 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg,
     padding: 14,
   },
-  inlineLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  tilesRow: { flexDirection: 'row', gap: 10 },
+  tile: {
+    flex: 1,
+    gap: 10,
+    backgroundColor: Palette.containerLow,
+    borderRadius: Radius.lg,
+    padding: 14,
+  },
+  tileActive: { backgroundColor: 'rgba(142,227,65,0.12)' },
   noteInput: {
     height: undefined,
     minHeight: 72,

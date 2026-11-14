@@ -18,6 +18,7 @@ import {
   Frown,
   Hash,
   Droplet,
+  NotebookPen,
   type LucideIcon,
 } from 'lucide-react-native';
 import { Palette, Spacing, DockClearance, Radius, CategoryColors, Type, Elevation } from '../constants/theme';
@@ -275,7 +276,15 @@ export default function CalendarScreen() {
     !!selectedLog?.fatigueLevel && (sel.category === 'all' || (sel.category === 'sleep' && sel.subKeys.length === 0));
   const showSleep = shown('sleep') || showFatigue;
 
-  const anyVisible = showPredicted || showLoss || showFatigue || shownItems.length > 0;
+  // Notes des cartes du journal : visibles en vue « Tout » et sous la catégorie, onglet « Tous »
+  const mentalNote = selectedLog?.mentalNote?.trim();
+  const hairNote = selectedLog?.hairNote?.trim();
+  const showMentalNote =
+    !!mentalNote && (sel.category === 'all' || (sel.category === 'emotion' && sel.subKeys.length === 0));
+  const showHairNote = !!hairNote && (sel.category === 'all' || (sel.category === 'hair' && sel.subKeys.length === 0));
+
+  const anyVisible =
+    showPredicted || showLoss || showFatigue || showMentalNote || showHairNote || shownItems.length > 0;
 
   return (
     <View style={styles.screen}>
@@ -585,6 +594,26 @@ export default function CalendarScreen() {
             </Card>
           )}
 
+          {!initialSyncing && showMentalNote && (
+            <SmallEventCard
+              icon={NotebookPen}
+              color={CategoryColors.emotion}
+              title="Note · état mental"
+              subtitle={mentalNote!}
+              fullText
+            />
+          )}
+
+          {!initialSyncing && showHairNote && (
+            <SmallEventCard
+              icon={NotebookPen}
+              color={CategoryColors.hair}
+              title="Note · cheveux"
+              subtitle={hairNote!}
+              fullText
+            />
+          )}
+
           {!initialSyncing && shown('hair', 'henna') && (
             <SmallEventCard
               icon={Leaf}
@@ -694,6 +723,7 @@ function SmallEventCard({
   subtitle,
   badge,
   onPress,
+  fullText,
 }: {
   icon: LucideIcon;
   color: string;
@@ -701,6 +731,8 @@ function SmallEventCard({
   subtitle: string;
   badge?: string;
   onPress?: () => void;
+  /** Affiche le sous-titre en entier (notes) au lieu de le couper à 2 lignes. */
+  fullText?: boolean;
 }) {
   return (
     <Card onPress={onPress} style={styles.smallCard}>
@@ -709,7 +741,7 @@ function SmallEventCard({
         <AppText variant="labelMd" style={{ fontSize: 15 }}>
           {title}
         </AppText>
-        <AppText variant="bodySm" color={Palette.textMuted} numberOfLines={2}>
+        <AppText variant="bodySm" color={Palette.textMuted} numberOfLines={fullText ? undefined : 2}>
           {subtitle}
         </AppText>
       </View>

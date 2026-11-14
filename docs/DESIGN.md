@@ -109,12 +109,13 @@ Les titres ont un espacement négatif (déjà intégré aux tokens). Le surtitre
 | `ScreenHeader` | En-tête de chaque onglet : logo rond blanc, surtitre « Santé Hijra », titre. Emplacement `right` optionnel pour une action (ex. bouton retour). |
 | `Card` | Surface blanche `Radius.xl`, padding 20. `dark` = carte obsidienne. Avec `onPress`, réduction à 98,5 % à l'appui. |
 | `IconCircle` | Icône Lucide dans un cercle teinté. Le fond reprend la teinte douce de la catégorie (`limeSoft`, `coralSoft`, `raspberrySoft`…). |
-| `Badge` | Pilule d'état courte (≤ 3 mots). Tons : `lime`, `limeSoft`, `coral`, `coralSoft`, `amber`, `neutral`, `light`, `dark`. |
+| `Badge` | Pilule d'état courte (≤ 3 mots). Tons : `lime`, `limeSoft`, `coral`, `coralSoft`, `amber`, `raspberry` (cycle), `neutral`, `light`, `dark`. |
 | `PillButton` | Bouton pilule 54 px (40 px en `compact`). Variantes `dark` (action principale), `lime`, `ghost`, `coral`. Prop `loading` : spinner + bouton bloqué. |
 | `Chip` | Filtre sélectionnable : blanc au repos, obsidienne sélectionné, compteur optionnel. |
 | `Segmented` | Choix exclusif court (Oui / Non, 6 / 12 mois). |
-| `Toggle` / `ToggleRow` | Interrupteur pilule vert ; ligne icône + titre + interrupteur sur `containerLow`. |
+| `Toggle` / `ToggleRow` | Interrupteur pilule vert ; ligne icône (optionnelle) + titre + interrupteur sur `containerLow`. |
 | `SectionHeader` | Titre de section avec icône, sous-titre et action à droite. |
+| `CollapsibleCard` | Carte dont l'en-tête (icône, titre, badge, chevron) replie le contenu. Le badge résume la donnée quand la carte est repliée (cartes du Journal). |
 | `ShowMoreToggle` | « Voir plus (n) » / « Voir moins » sous une liste tronquée. |
 | `ImageTabBar` | Onglets illustrés (vignette ronde + libellé), actif en obsidienne. |
 | `Skeleton` / `SkeletonCard` | Blocs pulsants qui reprennent la structure de l'écran pendant le chargement. |

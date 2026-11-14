@@ -193,7 +193,7 @@ export function IconCircle({
 
 // ─── Badges / puces de statut ───────────────────────────────────────────────
 
-export type BadgeTone = 'lime' | 'limeSoft' | 'coral' | 'coralSoft' | 'neutral' | 'light' | 'dark' | 'amber';
+export type BadgeTone = 'lime' | 'limeSoft' | 'coral' | 'coralSoft' | 'neutral' | 'light' | 'dark' | 'amber' | 'raspberry';
 
 const BADGE_TONES: Record<BadgeTone, { bg: string; fg: string }> = {
   lime: { bg: Palette.lime, fg: Palette.onLime },
@@ -204,6 +204,7 @@ const BADGE_TONES: Record<BadgeTone, { bg: string; fg: string }> = {
   light: { bg: '#FFFFFF', fg: Palette.obsidian },
   dark: { bg: Palette.obsidian, fg: '#FFFFFF' },
   amber: { bg: Palette.amberSoft, fg: '#8A4B00' },
+  raspberry: { bg: Palette.raspberrySoft, fg: Palette.raspberry },
 };
 
 export function Badge({
@@ -362,7 +363,7 @@ export function Toggle({ value, onValueChange }: { value: boolean; onValueChange
   );
 }
 
-/** Ligne « icône + titre + sous-titre + interrupteur ». */
+/** Ligne « icône (optionnelle) + titre + sous-titre + interrupteur ». */
 export function ToggleRow({
   icon,
   title,
@@ -372,7 +373,7 @@ export function ToggleRow({
   activeColor = Palette.primary,
   activeBg = Palette.limeSoft,
 }: {
-  icon: LucideIcon;
+  icon?: LucideIcon;
   title: string;
   subtitle?: string;
   value: boolean;
@@ -382,12 +383,14 @@ export function ToggleRow({
 }) {
   return (
     <Pressable onPress={() => onValueChange(!value)} style={styles.toggleRow}>
-      <IconCircle
-        icon={icon}
-        size={38}
-        color={value ? activeColor : Palette.textMuted}
-        bg={value ? activeBg : Palette.card}
-      />
+      {icon && (
+        <IconCircle
+          icon={icon}
+          size={38}
+          color={value ? activeColor : Palette.textMuted}
+          bg={value ? activeBg : Palette.card}
+        />
+      )}
       <View style={{ flex: 1 }}>
         <AppText variant="labelMd">{title}</AppText>
         {subtitle ? (
@@ -433,6 +436,63 @@ export function SectionHeader({
       </View>
       {right}
     </View>
+  );
+}
+
+/**
+ * Carte repliable : l'en-tête (icône, titre, badge à droite, chevron) ouvre ou ferme le contenu.
+ * Le badge reste visible carte repliée pour résumer la donnée saisie.
+ */
+export function CollapsibleCard({
+  icon,
+  iconColor,
+  iconBg,
+  title,
+  subtitle,
+  right,
+  expanded,
+  onToggle,
+  children,
+  style,
+}: {
+  icon?: LucideIcon;
+  iconColor?: string;
+  iconBg?: string;
+  title: string;
+  subtitle?: string;
+  right?: React.ReactNode;
+  expanded: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const Chevron = expanded ? ChevronUp : ChevronDown;
+  return (
+    <Card style={[{ gap: 16 }, style]}>
+      <Pressable
+        onPress={onToggle}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        accessibilityHint={expanded ? 'Replie la carte' : 'Déplie la carte'}
+        style={({ pressed }) => [styles.sectionHeader, pressed && { opacity: 0.7 }]}>
+        <View style={styles.sectionHeaderLeft}>
+          {icon && <IconCircle icon={icon} size={36} color={iconColor} bg={iconBg} />}
+          <View style={{ flex: 1 }}>
+            <AppText variant="headlineSm" accessibilityRole="header">
+              {title}
+            </AppText>
+            {subtitle ? (
+              <AppText variant="bodySm" color={Palette.textMuted}>
+                {subtitle}
+              </AppText>
+            ) : null}
+          </View>
+        </View>
+        {right}
+        <Chevron size={18} color={Palette.textMuted} />
+      </Pressable>
+      {expanded && children}
+    </Card>
   );
 }
 

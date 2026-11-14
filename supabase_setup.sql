@@ -53,15 +53,17 @@ create table if not exists public.daily_logs (
   lump_in_throat boolean default false,
   conflict_with_husband boolean default false,
   conflict_note text default '', -- description de la dispute (vide si aucune)
+  mental_note text default '', -- note de la carte « Anxiété & état mental »
   hair_loss_amount int default null, -- nombre estimé de cheveux perdus (ex: 50, 100)
   haircut_done boolean default false,
   haircut_notes text default '',
+  hair_note text default '', -- note de la carte « Cheveux & soins »
   hair_wash_done boolean default false,
   shampoo_type text check (shampoo_type in ('bebe', 'sans_sulfate', 'avec_sulfate', 'traitant', null)),
   henna_done boolean default false,
   sleep_hours numeric default null,
   fatigue_level text check (fatigue_level in ('normal', 'légère', 'modérée', 'importante', null)),
-  notes text default '',
+  notes text default '', -- ancienne note du jour générale (plus saisie, conservée)
   menstrual_flow int check (menstrual_flow between 1 and 10), -- null = pas de règles ce jour-là
   menstrual_pain boolean,
   menstrual_note text default '',
