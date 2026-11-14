@@ -104,7 +104,7 @@ function anxietyBadge(score: number | null): { label: string; tone: BadgeTone } 
   return { label, tone: 'coral' };
 }
 
-/** Une carte déjà remplie s'ouvre repliée. */
+/** Une carte contenant au moins une donnée enregistrée s'ouvre repliée ; sinon elle se replie à la main. */
 function collapsedFromLog(log: DailyLog | null): Record<SectionKey, boolean> {
   if (!log) return ALL_EXPANDED;
   return {
@@ -368,23 +368,6 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
   const isExpanded = (key: SectionKey) => !collapsed[key] || sectionErrors[key];
   const toggleSection = (key: SectionKey) => setCollapsed((prev) => ({ ...prev, [key]: !prev[key] }));
 
-  /** « Terminé » : replie la carte et ouvre la suivante. */
-  const finishSection = (key: SectionKey) => {
-    const next = sectionOrder[sectionOrder.indexOf(key) + 1];
-    setCollapsed((prev) => ({ ...prev, [key]: true, ...(next ? { [next]: false } : {}) }));
-  };
-
-  const doneButton = (key: SectionKey) => (
-    <PillButton
-      label="Terminé"
-      icon={Check}
-      variant="ghost"
-      compact
-      disabled={sectionErrors[key]}
-      onPress={() => finishSection(key)}
-    />
-  );
-
   const handleDeclarePeriod = () => {
     setCycleCardVisible(true);
     setPeriodToday(true);
@@ -571,7 +554,6 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
                   )}
                 </View>
               )}
-              {doneButton('cycle')}
             </CollapsibleCard>
           )}
 
@@ -648,7 +630,6 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
               maxLength={SECTION_NOTE_MAX_LENGTH}
               error={mentalNoteError}
             />
-            {doneButton('mental')}
           </CollapsibleCard>
 
           {/* ── 2. Sommeil & fatigue ── */}
@@ -703,7 +684,6 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
                 })}
               </View>
             </View>
-            {doneButton('sleep')}
           </CollapsibleCard>
 
           {/* ── 3. Traitements & suppléments ── */}
@@ -809,7 +789,6 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
                 </View>
               </View>
             )}
-            {doneButton('meds')}
           </CollapsibleCard>
 
           {/* ── 4. Cheveux & soins ── */}
@@ -870,7 +849,6 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
               maxLength={SECTION_NOTE_MAX_LENGTH}
               error={hairNoteError}
             />
-            {doneButton('hair')}
           </CollapsibleCard>
 
           {!cycleCardVisible && (
