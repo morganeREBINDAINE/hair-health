@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
-import { View, StyleSheet, Pressable, ScrollView } from 'react-native';
+import { View, StyleSheet, Pressable, ScrollView, FlatList } from 'react-native';
 import { Calendar } from 'react-native-calendars';
 import { useRouter, useFocusEffect } from 'expo-router';
 import {
@@ -68,6 +68,13 @@ const CATEGORY_LEGEND: SubFilter[] = [
 /** Délai max entre deux touchers sur le même jour pour un double toucher (ms). */
 const DOUBLE_TAP_DELAY = 300;
 
+const STRIP_VISIBLE = 5;
+const STRIP_GAP = 8;
+const STRIP_DAYS_BEFORE = 730;
+const STRIP_DAYS_AFTER = 365;
+const STRIP_SHADOW_PAD = 12;
+const StripSeparator = () => <View style={{ width: STRIP_GAP }} />;
+
 const anxietyLevel = (s: number) => (s >= 9 ? 'Aigu' : s >= 7 ? 'Élevé' : s >= 4 ? 'Modéré' : s >= 1 ? 'Léger' : 'Paisible');
 
 export default function CalendarScreen() {
@@ -128,7 +135,42 @@ export default function CalendarScreen() {
       subKeys: s.subKeys.includes(key) ? s.subKeys.filter((k) => k !== key) : [...s.subKeys, key],
     }));
 
-  const stripDays = Array.from({ length: 5 }).map((_, i) => shiftIso(selectedDate, i - 2));
+  // Bandeau défilant : 2 ans avant aujourd'hui → 1 an après (élargi si le jour sélectionné en sort)
+  const stripStart = useMemo(() => {
+    const base = shiftIso(todayStr, -STRIP_DAYS_BEFORE);
+    return selectedDate < base ? shiftIso(selectedDate, -STRIP_VISIBLE) : base;
+  }, [todayStr, selectedDate]);
+  const stripEnd = useMemo(() => {
+    const base = shiftIso(todayStr, STRIP_DAYS_AFTER);
+    return selectedDate > base ? shiftIso(selectedDate, STRIP_VISIBLE) : base;
+  }, [todayStr, selectedDate]);
+  const stripDays = useMemo(
+    () => Array.from({ length: daysBetween(stripStart, stripEnd) + 1 }, (_, i) => shiftIso(stripStart, i)),
+    [stripStart, stripEnd]
+  );
+  const [stripWidth, setStripWidth] = useState(0);
+  const pillWidth = stripWidth > 0 ? (stripWidth - STRIP_GAP * (STRIP_VISIBLE - 1)) / STRIP_VISIBLE : 0;
+  const stripInterval = pillWidth + STRIP_GAP;
+  const stripRef = useRef<FlatList<string>>(null);
+  // Un toucher sur une pastille ne recentre pas le bandeau (évite qu'il bouge sous le doigt)
+  const skipStripScroll = useRef(false);
+  const firstVisibleIndex = Math.max(0, daysBetween(stripStart, selectedDate) - Math.floor(STRIP_VISIBLE / 2));
+
+  // Flèches ±7 ou vue mois : recentre le bandeau sur le jour sélectionné
+  useEffect(() => {
+    if (skipStripScroll.current) {
+      skipStripScroll.current = false;
+      return;
+    }
+    if (pillWidth > 0) stripRef.current?.scrollToOffset({ offset: firstVisibleIndex * stripInterval, animated: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDate]);
+
+  const selectFromStrip = (iso: string) => {
+    if (iso === selectedDate) return;
+    skipStripScroll.current = true;
+    setSelectedDate(iso);
+  };
 
   // Vue mois : un toucher affiche le résumé du jour, un double toucher ouvre la vue jour
   const handleMonthDayPress = (iso: string, now: number) => {
@@ -305,30 +347,52 @@ export default function CalendarScreen() {
               {colorLegend}
             </>
           ) : (
-            <View style={styles.stripRow}>
-              {stripDays.map((item) => {
-                const active = item === selectedDate;
-                const hasData = !!logs[item] || bloodByDate.has(item);
-                return (
-                  <Pressable
-                    key={item}
-                    onPress={() => setSelectedDate(item)}
-                    style={[styles.dayPill, active ? styles.dayPillActive : styles.dayPillIdle]}>
-                    <AppText variant="labelSm" color={active ? Palette.obsidian : Palette.textMuted}>
-                      {dayShort(item)}
-                    </AppText>
-                    <AppText variant="headlineSm" color={active ? Palette.obsidian : Palette.text}>
-                      {dayNum(item)}
-                    </AppText>
-                    <View
-                      style={[
-                        styles.dot,
-                        { backgroundColor: hasData ? (active ? Palette.obsidian : Palette.primary) : 'transparent' },
-                      ]}
-                    />
-                  </Pressable>
-                );
-              })}
+            <View style={styles.stripRow} onLayout={(e) => setStripWidth(e.nativeEvent.layout.width)}>
+              {pillWidth > 0 && (
+                <FlatList
+                  ref={stripRef}
+                  data={stripDays}
+                  keyExtractor={(item) => item}
+                  extraData={[selectedDate, logs, labTests]}
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  snapToInterval={stripInterval}
+                  decelerationRate="fast"
+                  getItemLayout={(_, index) => ({ length: stripInterval, offset: stripInterval * index, index })}
+                  initialScrollIndex={firstVisibleIndex}
+                  initialNumToRender={STRIP_VISIBLE * 3}
+                  windowSize={5}
+                  ItemSeparatorComponent={StripSeparator}
+                  style={styles.stripList}
+                  contentContainerStyle={styles.stripContent}
+                  renderItem={({ item }) => {
+                    const active = item === selectedDate;
+                    const hasData = !!logs[item] || bloodByDate.has(item);
+                    return (
+                      <Pressable
+                        onPress={() => selectFromStrip(item)}
+                        style={[
+                          styles.dayPill,
+                          { width: pillWidth },
+                          active ? styles.dayPillActive : styles.dayPillIdle,
+                        ]}>
+                        <AppText variant="labelSm" color={active ? Palette.obsidian : Palette.textMuted}>
+                          {dayShort(item)}
+                        </AppText>
+                        <AppText variant="headlineSm" color={active ? Palette.obsidian : Palette.text}>
+                          {dayNum(item)}
+                        </AppText>
+                        <View
+                          style={[
+                            styles.dot,
+                            { backgroundColor: hasData ? (active ? Palette.obsidian : Palette.primary) : 'transparent' },
+                          ]}
+                        />
+                      </Pressable>
+                    );
+                  }}
+                />
+              )}
             </View>
           )}
         </View>
@@ -678,9 +742,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     ...Elevation.card,
   },
-  stripRow: { flexDirection: 'row', gap: 8, paddingVertical: 6 },
+  stripRow: { height: 84 + 12 },
+  // Marges négatives + padding : l'ombre des pastilles n'est pas rognée par la liste
+  stripList: { margin: -STRIP_SHADOW_PAD },
+  stripContent: { paddingHorizontal: STRIP_SHADOW_PAD, paddingVertical: STRIP_SHADOW_PAD + 6 },
   dayPill: {
-    flex: 1,
     height: 84,
     borderRadius: Radius.full,
     alignItems: 'center',
