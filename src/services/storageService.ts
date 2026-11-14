@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DailyLog, DailyMedicationItem, FatigueLevel, LabMarkerDefinition, LabTest, MedicalExam, MedicationDefinition, PlannedCheckup, ShampooType, TreatmentPlan } from '../types';
+import { CheckupPanel, DailyLog, DailyMedicationItem, FatigueLevel, LabMarkerDefinition, LabTest, MedicalExam, MedicationDefinition, Pathology, PlannedCheckup, ShampooType, TreatmentPlan } from '../types';
 import { supabase } from '../lib/supabase';
 
 const KEYS = {
@@ -10,7 +10,11 @@ const KEYS = {
   TREATMENT_PLANS: '@hair_tracker_treatment_plans',
   MEDICAL_EXAMS: '@hair_tracker_medical_exams',
   PLANNED_CHECKUPS: '@hair_tracker_planned_checkups',
+  PATHOLOGIES: '@hair_tracker_pathologies',
+  CHECKUP_PANELS: '@hair_tracker_checkup_panels',
 };
+
+const byTitle = (a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title, 'fr');
 
 const EXAM_PHOTOS_BUCKET = 'exam-photos';
 
@@ -43,6 +47,51 @@ function mapCheckupRow(row: any): PlannedCheckup {
     done: row.done ?? false,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+/** Liste de textes non vides ; accepte aussi un texte unique (ancien format de cache). */
+function toTextList(raw: unknown): string[] {
+  if (Array.isArray(raw)) return raw.filter((t): t is string => typeof t === 'string' && t.trim() !== '');
+  return typeof raw === 'string' && raw.trim() ? [raw] : [];
+}
+
+function mapPathologyRow(row: any): Pathology {
+  return {
+    id: row.id,
+    title: row.title ?? '',
+    cause: toTextList(row.cause),
+    treatment: toTextList(row.treatment),
+    markerCodes: row.marker_codes ?? [],
+    examLabels: row.exam_labels ?? [],
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapPanelRow(row: any): CheckupPanel {
+  return {
+    id: row.id,
+    title: row.title ?? '',
+    info: toTextList(row.info),
+    markerCodes: row.marker_codes ?? [],
+    examLabels: row.exam_labels ?? [],
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function checkupToRow(item: PlannedCheckup, userId: string) {
+  return {
+    id: item.id,
+    user_id: userId,
+    kind: item.kind,
+    planned_date: item.date,
+    marker_codes: item.markerCodes,
+    exam_label: item.examLabel,
+    note: item.note,
+    done: item.done,
+    updated_at: new Date().toISOString(),
   };
 }
 
@@ -161,6 +210,18 @@ export const StorageService = {
   async getPlannedCheckups(): Promise<PlannedCheckup[]> {
     const items = await readCachedList<PlannedCheckup>(KEYS.PLANNED_CHECKUPS);
     return items.sort((a, b) => a.date.localeCompare(b.date));
+  },
+
+  async getPathologies(): Promise<Pathology[]> {
+    const items = await readCachedList<Pathology>(KEYS.PATHOLOGIES);
+    return items
+      .map((p) => ({ ...p, cause: toTextList(p.cause), treatment: toTextList(p.treatment) }))
+      .sort(byTitle);
+  },
+
+  async getCheckupPanels(): Promise<CheckupPanel[]> {
+    const items = await readCachedList<CheckupPanel>(KEYS.CHECKUP_PANELS);
+    return items.map((p) => ({ ...p, info: toTextList(p.info) })).sort(byTitle);
   },
 
   /** URL temporaire (1 h) pour afficher une photo du bucket privé. */
@@ -730,17 +791,11 @@ export const StorageService = {
     const userId = await getCurrentUserId();
     if (!userId) throw new Error('Non authentifié');
 
-    const { data, error } = await supabase.from('planned_checkups').upsert({
-      id: item.id,
-      user_id: userId,
-      kind: item.kind,
-      planned_date: item.date,
-      marker_codes: item.markerCodes,
-      exam_label: item.examLabel,
-      note: item.note,
-      done: item.done,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'id' }).select('*').single();
+    const { data, error } = await supabase
+      .from('planned_checkups')
+      .upsert(checkupToRow(item, userId), { onConflict: 'id' })
+      .select('*')
+      .single();
 
     if (error || !data) throw error ?? new Error('Planification non enregistrée');
 
@@ -761,6 +816,113 @@ export const StorageService = {
     const items = await this.getPlannedCheckups();
     const updated = items.filter((p) => p.id !== id);
     await AsyncStorage.setItem(KEYS.PLANNED_CHECKUPS, JSON.stringify(updated));
+    return updated;
+  },
+
+  /** Crée plusieurs planifications en une seule requête : toutes sont enregistrées, ou aucune. */
+  async savePlannedCheckups(newItems: PlannedCheckup[]): Promise<PlannedCheckup[]> {
+    const userId = await getCurrentUserId();
+    if (!userId) throw new Error('Non authentifié');
+
+    const { data, error } = await supabase
+      .from('planned_checkups')
+      .upsert(newItems.map((item) => checkupToRow(item, userId)), { onConflict: 'id' })
+      .select('*');
+    if (error) throw error;
+    if (!data || data.length !== newItems.length) throw new Error('Planifications non enregistrées');
+
+    const saved = data.map(mapCheckupRow);
+    const savedIds = new Set(saved.map((s) => s.id));
+    const items = await this.getPlannedCheckups();
+    const updated = [...items.filter((p) => !savedIds.has(p.id)), ...saved].sort((a, b) => a.date.localeCompare(b.date));
+    await AsyncStorage.setItem(KEYS.PLANNED_CHECKUPS, JSON.stringify(updated));
+    return updated;
+  },
+
+  // --- Pathologies (onglet Traitements) ---
+
+  async savePathology(item: Pathology): Promise<Pathology[]> {
+    const userId = await getCurrentUserId();
+    if (!userId) throw new Error('Non authentifié');
+
+    const { data, error } = await supabase
+      .from('pathologies')
+      .upsert(
+        {
+          id: item.id,
+          user_id: userId,
+          title: item.title,
+          cause: item.cause,
+          treatment: item.treatment,
+          marker_codes: item.markerCodes,
+          exam_labels: item.examLabels,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'id' },
+      )
+      .select('*')
+      .single();
+    if (error || !data) throw error ?? new Error('Pathologie non enregistrée');
+
+    const saved = mapPathologyRow(data);
+    const items = await this.getPathologies();
+    const updated = [...items.filter((p) => p.id !== saved.id), saved].sort(byTitle);
+    await AsyncStorage.setItem(KEYS.PATHOLOGIES, JSON.stringify(updated));
+    return updated;
+  },
+
+  async deletePathology(id: string): Promise<Pathology[]> {
+    const userId = await getCurrentUserId();
+    if (!userId) throw new Error('Non authentifié');
+
+    const { error } = await supabase.from('pathologies').delete().eq('id', id).eq('user_id', userId);
+    if (error) throw error;
+
+    const updated = (await this.getPathologies()).filter((p) => p.id !== id);
+    await AsyncStorage.setItem(KEYS.PATHOLOGIES, JSON.stringify(updated));
+    return updated;
+  },
+
+  // --- Bilans types (onglet Bilans) ---
+
+  async saveCheckupPanel(item: CheckupPanel): Promise<CheckupPanel[]> {
+    const userId = await getCurrentUserId();
+    if (!userId) throw new Error('Non authentifié');
+
+    const { data, error } = await supabase
+      .from('checkup_panels')
+      .upsert(
+        {
+          id: item.id,
+          user_id: userId,
+          title: item.title,
+          info: item.info,
+          marker_codes: item.markerCodes,
+          exam_labels: item.examLabels,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'id' },
+      )
+      .select('*')
+      .single();
+    if (error || !data) throw error ?? new Error('Bilan non enregistré');
+
+    const saved = mapPanelRow(data);
+    const items = await this.getCheckupPanels();
+    const updated = [...items.filter((p) => p.id !== saved.id), saved].sort(byTitle);
+    await AsyncStorage.setItem(KEYS.CHECKUP_PANELS, JSON.stringify(updated));
+    return updated;
+  },
+
+  async deleteCheckupPanel(id: string): Promise<CheckupPanel[]> {
+    const userId = await getCurrentUserId();
+    if (!userId) throw new Error('Non authentifié');
+
+    const { error } = await supabase.from('checkup_panels').delete().eq('id', id).eq('user_id', userId);
+    if (error) throw error;
+
+    const updated = (await this.getCheckupPanels()).filter((p) => p.id !== id);
+    await AsyncStorage.setItem(KEYS.CHECKUP_PANELS, JSON.stringify(updated));
     return updated;
   },
 
@@ -943,6 +1105,26 @@ export const StorageService = {
     const checkups = (cloudCheckups ?? []).map(mapCheckupRow).sort((a, b) => a.date.localeCompare(b.date));
     await AsyncStorage.setItem(KEYS.PLANNED_CHECKUPS, JSON.stringify(checkups));
     synced += checkups.length;
+
+    // ── 8. Pathologies ──
+    const { data: cloudPathologies, error: pathologiesError } = await supabase
+      .from('pathologies')
+      .select('*')
+      .eq('user_id', userId);
+    if (pathologiesError) throw pathologiesError;
+    const pathologies = (cloudPathologies ?? []).map(mapPathologyRow).sort(byTitle);
+    await AsyncStorage.setItem(KEYS.PATHOLOGIES, JSON.stringify(pathologies));
+    synced += pathologies.length;
+
+    // ── 9. Bilans types ──
+    const { data: cloudPanels, error: panelsError } = await supabase
+      .from('checkup_panels')
+      .select('*')
+      .eq('user_id', userId);
+    if (panelsError) throw panelsError;
+    const panels = (cloudPanels ?? []).map(mapPanelRow).sort(byTitle);
+    await AsyncStorage.setItem(KEYS.CHECKUP_PANELS, JSON.stringify(panels));
+    synced += panels.length;
 
     return { synced };
   },

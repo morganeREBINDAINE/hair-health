@@ -390,6 +390,15 @@ function AppRoot() {
         name="medication/[id]"
         options={{ href: null, headerShown: false }}
       />
+      {/* Routes cachées : consultation d'une pathologie ou d'un bilan, ouvertes depuis Analyses */}
+      <Tabs.Screen
+        name="pathology/[id]"
+        options={{ href: null, headerShown: false }}
+      />
+      <Tabs.Screen
+        name="checkup-panel/[id]"
+        options={{ href: null, headerShown: false }}
+      />
       {/* Route cachée : pas d'onglet, juste une page de callback OAuth */}
       <Tabs.Screen
         name="auth/callback"

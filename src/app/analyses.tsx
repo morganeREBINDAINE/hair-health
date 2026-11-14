@@ -1,11 +1,13 @@
 import React, { useState, useCallback, useEffect } from 'react';
+import { ClipboardList, Stethoscope } from 'lucide-react-native';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { CheckupKind, LabMarkerDefinition, LabTest, MedicalExam, PlannedCheckup } from '../types';
+import { CheckupKind, CheckupPanel, LabMarkerDefinition, LabTest, MedicalExam, Pathology, PlannedCheckup } from '../types';
 import { StorageService } from '../services/storageService';
 import { Toast } from '../lib/toast';
 import { actionError } from '../lib/errors';
 import { SyncEvent, useInitialSyncing } from '../lib/syncEvent';
+import { matchesSearch, realizedExamLabels, searchableTexts } from '../lib/analysisGroups';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DockClearance, Elevation, Palette, Spacing } from '../constants/theme';
 import { ImageTabBar, PillButton, ScreenHeader, Segmented, SkeletonCard } from '../components/ui';
@@ -18,8 +20,14 @@ import { BloodTestSheet } from '../components/analyses/BloodTestSheet';
 import { ExamSheet } from '../components/analyses/ExamSheet';
 import { MarkerSheet } from '../components/analyses/MarkerSheet';
 import { PlanningSheet, checkupLabel } from '../components/analyses/Planning';
+import { AnalysisGroupList } from '../components/analyses/AnalysisGroupList';
+import { PathologySheet } from '../components/analyses/PathologySheet';
+import { CheckupPanelSheet } from '../components/analyses/CheckupPanelSheet';
+import { SearchField } from '../components/SearchField';
 
-type AnalysesTab = 'molecules' | 'tests' | 'exams';
+type AnalysesTab = 'molecules' | 'tests' | 'exams' | 'pathologies' | 'panels';
+/** Onglets listant des fiches (pathologies, bilans) avec recherche. */
+type GroupTab = 'pathologies' | 'panels';
 /** Vue des onglets Prises de sang et Examens : résultats enregistrés ou rendez-vous planifiés. */
 type SubView = 'done' | 'planned';
 
@@ -27,6 +35,8 @@ const TAB_OPTIONS: { id: AnalysesTab; label: string; image: number }[] = [
   { id: 'molecules', label: 'Molécules', image: require('../../assets/images/analyses/molecules.jpg') },
   { id: 'tests', label: 'Prises de sang', image: require('../../assets/images/analyses/blood.jpg') },
   { id: 'exams', label: 'Examens', image: require('../../assets/images/analyses/exams.jpg') },
+  { id: 'pathologies', label: 'Traitements', image: require('../../assets/images/analyses/treatments.jpg') },
+  { id: 'panels', label: 'Bilans', image: require('../../assets/images/analyses/panels.jpg') },
 ];
 const TABS = TAB_OPTIONS.map((t) => t.id);
 
@@ -41,6 +51,11 @@ const VIEW_OPTIONS: Record<'tests' | 'exams', { id: SubView; label: string }[]> 
   ],
 };
 const VIEWS: SubView[] = ['done', 'planned'];
+
+const GROUP_TAB: Record<GroupTab, { fab: string; search: string }> = {
+  pathologies: { fab: 'Ajouter une pathologie', search: 'Rechercher une pathologie, une molécule…' },
+  panels: { fab: 'Ajouter un bilan', search: 'Rechercher un bilan, une molécule…' },
+};
 
 const FAB_LABEL: Record<'tests' | 'exams', Record<SubView, string>> = {
   tests: { done: 'Ajouter une prise de sang', planned: 'Planifier une prise de sang' },
@@ -65,6 +80,9 @@ export default function AnalysesScreen() {
   const [labTests, setLabTests] = useState<LabTest[]>([]);
   const [exams, setExams] = useState<MedicalExam[]>([]);
   const [checkups, setCheckups] = useState<PlannedCheckup[]>([]);
+  const [pathologies, setPathologies] = useState<Pathology[]>([]);
+  const [panels, setPanels] = useState<CheckupPanel[]>([]);
+  const [queries, setQueries] = useState<Record<GroupTab, string>>({ pathologies: '', panels: '' });
   const [cacheLoading, setCacheLoading] = useState(true);
   const loading = cacheLoading || initialSyncing;
 
@@ -72,22 +90,28 @@ export default function AnalysesScreen() {
   const [bloodSheet, setBloodSheet] = useState<SheetState<LabTest> | null>(null);
   const [examSheet, setExamSheet] = useState<SheetState<MedicalExam> | null>(null);
   const [markerSheet, setMarkerSheet] = useState<number | null>(null);
+  const [pathologySheet, setPathologySheet] = useState<number | null>(null);
+  const [panelSheet, setPanelSheet] = useState<number | null>(null);
   const [planSheet, setPlanSheet] = useState<{ session: number; kind: CheckupKind; editing: PlannedCheckup | null } | null>(
     null,
   );
 
   const loadAll = useCallback(async () => {
     try {
-      const [m, t, e, c] = await Promise.all([
+      const [m, t, e, c, p, b] = await Promise.all([
         StorageService.getLabMarkers(),
         StorageService.getLabTests(),
         StorageService.getMedicalExams(),
         StorageService.getPlannedCheckups(),
+        StorageService.getPathologies(),
+        StorageService.getCheckupPanels(),
       ]);
       setMarkers(m);
       setLabTests(t);
       setExams(e);
       setCheckups(c);
+      setPathologies(p);
+      setPanels(b);
     } catch (e) {
       console.error('[analyses] chargement', e);
       Toast.error('Impossible de charger les analyses');
@@ -106,7 +130,7 @@ export default function AnalysesScreen() {
       if (params.tab && (TABS as string[]).includes(params.tab)) {
         const tab = params.tab as AnalysesTab;
         setActiveTab(tab);
-        if (tab !== 'molecules') {
+        if (tab === 'tests' || tab === 'exams') {
           const view: SubView = params.view && (VIEWS as string[]).includes(params.view) ? (params.view as SubView) : 'done';
           setViews((v) => ({ ...v, [tab]: view }));
         }
@@ -159,11 +183,26 @@ export default function AnalysesScreen() {
   };
 
   const pending = checkups.filter((c) => !c.done);
-  const subTab = activeTab === 'molecules' ? null : activeTab;
+  const subTab = activeTab === 'tests' || activeTab === 'exams' ? activeTab : null;
   const view = subTab ? views[subTab] : null;
+  const groupTab = activeTab === 'pathologies' || activeTab === 'panels' ? activeTab : null;
+  const realizedExams = realizedExamLabels(exams);
 
-  const fabLabel = subTab && view ? FAB_LABEL[subTab][view] : 'Ajouter une molécule';
+  const pathologyItems = pathologies
+    .filter((p) => matchesSearch(searchableTexts([p.title, ...p.cause, ...p.treatment], p, markers), queries.pathologies))
+    .map((p) => ({ ...p, excerpt: p.cause[0] ?? p.treatment[0] ?? '' }));
+  const panelItems = panels
+    .filter((p) => matchesSearch(searchableTexts([p.title, ...p.info], p, markers), queries.panels))
+    .map((p) => ({ ...p, excerpt: p.info[0] ?? '' }));
+
+  const fabLabel = groupTab
+    ? GROUP_TAB[groupTab].fab
+    : subTab && view
+      ? FAB_LABEL[subTab][view]
+      : 'Ajouter une molécule';
   const onFabPress = () => {
+    if (groupTab === 'pathologies') return setPathologySheet(nextSession());
+    if (groupTab === 'panels') return setPanelSheet(nextSession());
     if (!subTab) return setMarkerSheet(nextSession());
     if (subTab === 'tests') return view === 'planned' ? openPlan('blood') : openBlood(null);
     if (subTab === 'exams') return view === 'planned' ? openPlan('exam') : openExam(null);
@@ -188,6 +227,14 @@ export default function AnalysesScreen() {
             options={VIEW_OPTIONS[subTab]}
             value={view}
             onChange={(v) => setViews((prev) => ({ ...prev, [subTab]: v }))}
+          />
+        )}
+        {groupTab && (
+          <SearchField
+            key={groupTab}
+            value={queries[groupTab]}
+            onChange={(q) => setQueries((prev) => ({ ...prev, [groupTab]: q }))}
+            placeholder={GROUP_TAB[groupTab].search}
           />
         )}
       </View>
@@ -232,6 +279,28 @@ export default function AnalysesScreen() {
             onDelete={deletePlan}
           />
         )}
+        {activeTab === 'pathologies' && (
+          <AnalysisGroupList
+            loading={loading}
+            items={pathologyItems}
+            searching={queries.pathologies.trim() !== ''}
+            icon={Stethoscope}
+            emptyTitle="Aucune pathologie"
+            emptyText="Appuie sur « Ajouter une pathologie » pour noter sa cause, son traitement et les analyses de suivi."
+            onOpen={(id) => router.push({ pathname: '/pathology/[id]', params: { id } })}
+          />
+        )}
+        {activeTab === 'panels' && (
+          <AnalysisGroupList
+            loading={loading}
+            items={panelItems}
+            searching={queries.panels.trim() !== ''}
+            icon={ClipboardList}
+            emptyTitle="Aucun bilan"
+            emptyText="Appuie sur « Ajouter un bilan » pour regrouper les molécules et examens à faire ensemble (ex : bilan hormonal)."
+            onOpen={(id) => router.push({ pathname: '/checkup-panel/[id]', params: { id } })}
+          />
+        )}
       </ScrollView>
 
       <PillButton
@@ -249,6 +318,29 @@ export default function AnalysesScreen() {
           onClose={() => setMarkerSheet(null)}
           markers={markers}
           onMarkersChange={setMarkers}
+        />
+      )}
+
+      {pathologySheet !== null && (
+        <PathologySheet
+          key={pathologySheet}
+          visible
+          onClose={() => setPathologySheet(null)}
+          editing={null}
+          markers={markers}
+          realizedExams={realizedExams}
+          onSaved={setPathologies}
+        />
+      )}
+      {panelSheet !== null && (
+        <CheckupPanelSheet
+          key={panelSheet}
+          visible
+          onClose={() => setPanelSheet(null)}
+          editing={null}
+          markers={markers}
+          realizedExams={realizedExams}
+          onSaved={setPanels}
         />
       )}
 

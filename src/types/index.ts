@@ -163,6 +163,33 @@ export interface MedicalExam {
   updatedAt?: string;
 }
 
+/** Analyses associées à une pathologie ou à un bilan : molécules (par code) et examens (par libellé). */
+export interface LinkedAnalyses {
+  markerCodes: string[];
+  examLabels: string[];
+}
+
+/** Pathologie suivie (onglet Traitements). */
+export interface Pathology extends LinkedAnalyses {
+  id: string;
+  title: string;
+  /** Une entrée par champ saisi. */
+  cause: string[];
+  treatment: string[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/** Bilan type réutilisable, ex. « Bilan hormonal » (onglet Bilans). */
+export interface CheckupPanel extends LinkedAnalyses {
+  id: string;
+  title: string;
+  /** Une entrée par champ saisi. */
+  info: string[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export type CheckupKind = 'blood' | 'exam';
 
 export interface PlannedCheckup {
