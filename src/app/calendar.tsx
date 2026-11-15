@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { View, StyleSheet, Pressable, ScrollView, FlatList } from 'react-native';
 import { Calendar } from 'react-native-calendars';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   Pill,
   ShowerHead,
@@ -80,6 +80,7 @@ const anxietyLevel = (s: number) => (s >= 9 ? 'Aigu' : s >= 7 ? 'Élevé' : s >=
 
 export default function CalendarScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ date?: string }>();
   const todayStr = todayIso();
   const [selectedDate, setSelectedDate] = useState(todayStr);
   const [showMonth, setShowMonth] = useState(false);
@@ -104,7 +105,17 @@ export default function CalendarScreen() {
   useFocusEffect(
     useCallback(() => {
       loadData();
-    }, [loadData])
+      // Ouverture sur un jour précis (après enregistrement du journal) : vue jour, tous les filtres,
+      // puis on consomme le paramètre pour qu'une nouvelle ouverture le reprenne
+      if (params.date) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(params.date)) {
+          setSelectedDate(params.date);
+          setShowMonth(false);
+          setSelection({ category: 'all', subKeys: [] });
+        }
+        router.setParams({ date: undefined });
+      }
+    }, [loadData, params.date, router])
   );
 
   // Rafraîchi à la fin de chaque synchro cloud

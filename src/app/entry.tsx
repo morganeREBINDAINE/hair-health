@@ -89,7 +89,16 @@ export default function EntryScreen() {
           )
         }
       />
-      <DailyEntryForm key={selectedDate} selectedDate={selectedDate} header={header} onSaved={loadLogged} />
+      <DailyEntryForm
+        key={selectedDate}
+        selectedDate={selectedDate}
+        header={header}
+        onSaved={() => {
+          loadLogged();
+          // Après enregistrement : calendrier en vue jour sur la journée saisie
+          router.navigate({ pathname: '/calendar', params: { date: selectedDate } });
+        }}
+      />
     </View>
   );
 }
