@@ -16,7 +16,8 @@ import {
   Wind,
   type LucideIcon,
 } from 'lucide-react-native';
-import React, { useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { FATIGUE_OPTIONS } from '../constants/fatigue';
 import { SHAMPOO_OPTIONS } from '../constants/hairCare';
@@ -278,6 +279,17 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
     loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDate, initialSyncing]);
+
+  // Retour sur la page (l'onglet reste monté) : les cartes déjà enregistrées se replient,
+  // sans toucher aux champs en cours de saisie
+  useFocusEffect(
+    useCallback(() => {
+      if (initialSyncing) return;
+      StorageService.getAllDailyLogs()
+        .then((all) => setCollapsed(collapsedFromLog(all[selectedDate] ?? null)))
+        .catch((e) => console.error('Erreur repli des cartes:', e));
+    }, [selectedDate, initialSyncing])
+  );
 
   const handleToggleMed = (index: number) => {
     setMedications((prev) => {
