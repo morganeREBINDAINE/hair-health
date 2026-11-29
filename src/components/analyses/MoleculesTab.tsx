@@ -29,8 +29,10 @@ export function MoleculesTab({
   const q = normalizeSearch(query);
   const matches = (m: LabMarkerDefinition) =>
     !q || normalizeSearch(m.name).includes(q) || normalizeSearch(m.code).includes(q);
-  const visible = markers.filter((m) => !m.hidden && matches(m));
-  const hidden = markers.filter((m) => m.hidden && matches(m));
+  // Ordre alphabétique croissant, insensible aux accents et à la casse
+  const sorted = [...markers].sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
+  const visible = sorted.filter((m) => !m.hidden && matches(m));
+  const hidden = sorted.filter((m) => m.hidden && matches(m));
   // Pendant une recherche, les molécules masquées qui correspondent sont affichées aussi
   const showHiddenList = showHidden || (q !== '' && hidden.length > 0);
 

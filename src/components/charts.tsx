@@ -130,6 +130,7 @@ export function TargetLineChart({
  */
 export function TimeSeriesChart({
   points,
+  estimatedStart,
   width,
   height = 200,
   min,
@@ -138,6 +139,8 @@ export function TimeSeriesChart({
   toIso,
 }: {
   points: { date: string; value: number }[];
+  /** Point estimé au début de la période : relié en pointillés à la première mesure, sans pastille. */
+  estimatedStart?: { date: string; value: number } | null;
   width: number;
   height?: number;
   min: number;
@@ -146,7 +149,7 @@ export function TimeSeriesChart({
   toIso: string;
 }) {
   const t = (iso: string) => new Date(`${iso}T00:00:00Z`).getTime();
-  const values = points.map((p) => p.value);
+  const values = [...points, ...(estimatedStart ? [estimatedStart] : [])].map((p) => p.value);
   const rawLo = Math.min(min, ...values);
   const rawHi = Math.max(max, ...values);
   const pad = Math.max((rawHi - rawLo) * 0.15, 0.5);
@@ -191,6 +194,18 @@ export function TimeSeriesChart({
         <Line x1={axisW} x2={width - padR} y1={y(min)} y2={y(min)} stroke={Palette.limeDim} strokeDasharray="4 4" />
         <Line x1={axisW} x2={width - padR} y1={y(max)} y2={y(max)} stroke={Palette.limeDim} strokeDasharray="4 4" />
         {area ? <Polygon points={area} fill="url(#tsArea)" /> : null}
+        {estimatedStart && points.length > 0 && (
+          <Line
+            x1={x(estimatedStart.date)}
+            y1={y(estimatedStart.value)}
+            x2={x(points[0].date)}
+            y2={y(points[0].value)}
+            stroke={Palette.primary}
+            strokeWidth={2.5}
+            strokeDasharray="5 5"
+            strokeLinecap="round"
+          />
+        )}
         {points.length > 1 && (
           <Polyline points={pts} fill="none" stroke={Palette.primary} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
         )}

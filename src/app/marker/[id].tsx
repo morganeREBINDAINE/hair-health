@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import { View, StyleSheet, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, CircleCheck, Droplet, TriangleAlert, ChartLine, BellRing, Settings2 } from 'lucide-react-native';
+import { ArrowLeft, CircleCheck, Droplet, TriangleAlert, ChartLine, BellRing, Pencil, Settings2 } from 'lucide-react-native';
 import { LabMarkerDefinition, LabTest } from '../../types';
 import { StorageService } from '../../services/storageService';
 import { Palette, Spacing, DockClearance, Radius } from '../../constants/theme';
@@ -12,10 +12,12 @@ import { Toast } from '../../lib/toast';
 import { computeRecheckReminders } from '../../lib/labStatus';
 import { CheckupAlerts } from '../../components/analyses/CheckupAlerts';
 import { MarkerSettingsSheet } from '../../components/analyses/MarkerSettingsSheet';
+import { MarkerRenameSheet } from '../../components/analyses/MarkerRenameSheet';
+import { markerChartSeries } from '../../lib/markerChart';
 
-type Period = '6m' | '1y' | '3y' | '5y';
+type Period = '6m' | '1y' | '3y' | '5y' | 'all';
 
-const PERIOD_MONTHS: Record<Period, number> = { '6m': 6, '1y': 12, '3y': 36, '5y': 60 };
+const PERIOD_MONTHS: Record<Exclude<Period, 'all'>, number> = { '6m': 6, '1y': 12, '3y': 36, '5y': 60 };
 
 function monthsAgoIso(months: number): string {
   const d = new Date(`${todayIso()}T00:00:00Z`);
@@ -31,6 +33,7 @@ export default function MarkerDetailScreen() {
   const [labTests, setLabTests] = useState<LabTest[]>([]);
   // Fiche « Réglages » ; la valeur sert de key pour repartir de l'état enregistré
   const [settingsSession, setSettingsSession] = useState<number | null>(null);
+  const [renameSession, setRenameSession] = useState<number | null>(null);
   const marker = markers.find((m) => m.id === id) ?? null;
 
   useFocusEffect(
@@ -53,15 +56,18 @@ export default function MarkerDetailScreen() {
     .map((t) => ({ date: t.date, value: t.values[id] }))
     .sort((a, b) => b.date.localeCompare(a.date));
 
-  const fromIso = monthsAgoIso(PERIOD_MONTHS[period]);
   const toIso = todayIso();
-  const inPeriod = history.filter((p) => p.date >= fromIso && p.date <= toIso).reverse();
+  // « Depuis le début » : de la première mesure à aujourd'hui
+  const oldest = history.length ? history[history.length - 1].date : null;
+  const fromIso = period === 'all' ? (oldest && oldest < toIso ? oldest : monthsAgoIso(12)) : monthsAgoIso(PERIOD_MONTHS[period]);
+  const { points: inPeriod, estimatedStart, lastBefore } = markerChartSeries(history, fromIso, toIso);
   const chartWidth = Math.min(width, 640) - Spacing.margin * 2 - 40;
 
   const goBack = () => router.navigate('/analyses');
 
   const reminder = marker?.recheckMonths ? computeRecheckReminders(labTests, [marker], todayIso())[0] : null;
   const openSettings = () => setSettingsSession((n) => (n ?? 0) + 1);
+  const openRename = () => setRenameSession((n) => (n ?? 0) + 1);
 
   return (
     <View style={styles.screen}>
@@ -93,7 +99,17 @@ export default function MarkerDetailScreen() {
             <View style={styles.inlineLg}>
               <IconCircle icon={Droplet} size={44} bg={Palette.limeSoft} color={Palette.primary} />
               <View style={{ flexShrink: 1 }}>
-                <AppText variant="headlineLg">{marker.name}</AppText>
+                <Pressable
+                  onPress={openRename}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Renommer ${marker.name}`}
+                  style={styles.nameRow}>
+                  <AppText variant="headlineLg" style={{ flexShrink: 1 }}>
+                    {marker.name}
+                  </AppText>
+                  <Pencil size={16} color={Palette.textMuted} />
+                </Pressable>
                 <AppText variant="bodySm" color={Palette.textMuted}>
                   Cible fonctionnelle : {marker.minFunctional} – {marker.maxFunctional} {marker.unit}
                 </AppText>
@@ -127,6 +143,7 @@ export default function MarkerDetailScreen() {
                 { id: '1y', label: '1 an' },
                 { id: '3y', label: '3 ans' },
                 { id: '5y', label: '5 ans' },
+                { id: 'all', label: 'Tout' },
               ]}
               value={period}
               onChange={setPeriod}
@@ -144,10 +161,16 @@ export default function MarkerDetailScreen() {
                   <AppText variant="bodyMd" color={Palette.textMuted} style={{ textAlign: 'center' }}>
                     Aucune prise de sang sur cette période.
                   </AppText>
+                  {lastBefore && (
+                    <AppText variant="bodySm" color={Palette.textMuted} style={{ textAlign: 'center' }}>
+                      Dernière valeur : {lastBefore.value} {marker.unit} le {frDate(lastBefore.date)}
+                    </AppText>
+                  )}
                 </View>
               ) : (
                 <TimeSeriesChart
                   points={inPeriod}
+                  estimatedStart={estimatedStart}
                   width={chartWidth}
                   min={marker.minFunctional}
                   max={marker.maxFunctional}
@@ -161,6 +184,15 @@ export default function MarkerDetailScreen() {
                   Zone optimale : {marker.minFunctional} – {marker.maxFunctional} {marker.unit}
                 </AppText>
               </View>
+              {estimatedStart && inPeriod.length > 0 && (
+                <View style={styles.inline}>
+                  <View style={styles.legendDashed} />
+                  <AppText variant="labelSm" color={Palette.textMuted} style={{ flexShrink: 1 }}>
+                    Valeur estimée au début de la période (≈ {estimatedStart.value} {marker.unit}), d&apos;après la mesure
+                    du {frDate(lastBefore?.date ?? estimatedStart.date)}
+                  </AppText>
+                </View>
+              )}
             </Card>
 
             <AppText variant="headlineSm" style={{ marginTop: 4 }}>
@@ -208,6 +240,17 @@ export default function MarkerDetailScreen() {
           onMarkersChange={setMarkers}
         />
       )}
+
+      {marker && renameSession !== null && (
+        <MarkerRenameSheet
+          key={renameSession}
+          visible
+          onClose={() => setRenameSession(null)}
+          marker={marker}
+          markers={markers}
+          onMarkersChange={setMarkers}
+        />
+      )}
     </View>
   );
 }
@@ -226,6 +269,8 @@ const styles = StyleSheet.create({
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   inlineLg: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1 },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  legendDashed: { width: 22, height: 0, borderTopWidth: 2, borderColor: Palette.primary, borderStyle: 'dashed' },
   legendBand: {
     width: 22,
     height: 10,
