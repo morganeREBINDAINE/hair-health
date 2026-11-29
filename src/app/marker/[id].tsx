@@ -47,7 +47,7 @@ export default function MarkerDetailScreen() {
           Toast.error("Impossible de charger l'analyse");
         }
       })();
-    }, [id])
+    }, [])
   );
 
   // Toutes les mesures de cette analyse, de la plus récente à la plus ancienne

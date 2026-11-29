@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { View, TextInput, Alert, StyleSheet } from 'react-native';
+import { View, TextInput, Alert, StyleSheet, Pressable } from 'react-native';
 import * as Crypto from 'expo-crypto';
-import { Check, Syringe } from 'lucide-react-native';
+import { Check, Syringe, X } from 'lucide-react-native';
 import { LabMarkerDefinition, LabTest, PlannedCheckup } from '../../types';
 import { StorageService } from '../../services/storageService';
 import { Palette, Radius } from '../../constants/theme';
@@ -9,7 +9,8 @@ import { AppText, PillButton, inputStyle } from '../ui';
 import { todayIso } from '../../lib/dates';
 import { Toast } from '../../lib/toast';
 import { actionError } from '../../lib/errors';
-import { BottomSheet, DateField, Field } from './shared';
+import { BottomSheet, DateField, Field, sharedStyles } from './shared';
+import { MarkerSearch } from './MarkerSearch';
 
 /**
  * Saisie / modification d'une prise de sang.
@@ -24,10 +25,13 @@ export function BloodTestSheet({
   fromPlan,
   onTestsChange,
   onCheckupsChange,
+  onMarkersChange,
 }: {
   visible: boolean;
   onClose: () => void;
   markers: LabMarkerDefinition[];
+  /** Appelé avec la liste à jour après la création d'une molécule depuis la fiche. */
+  onMarkersChange: (markers: LabMarkerDefinition[]) => void;
   editing: LabTest | null;
   fromPlan: PlannedCheckup | null;
   onTestsChange: (tests: LabTest[]) => void;
@@ -39,13 +43,28 @@ export function BloodTestSheet({
   const [values, setValues] = useState<Record<string, string>>(
     editing ? Object.fromEntries(Object.entries(editing.values).map(([id, v]) => [id, String(v)])) : {},
   );
-  const [showAllMarkers, setShowAllMarkers] = useState(!fromPlan);
+  // Molécules affichées dans le formulaire, dans l'ordre d'ajout :
+  // celles déjà mesurées (modification) ou prévues (planification), puis celles ajoutées par recherche
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
+    if (editing) return markers.filter((m) => editing.values[m.id] !== undefined).map((m) => m.id);
+    const planned = new Set((fromPlan?.markerCodes ?? []).map((c) => c.toLowerCase()));
+    return markers.filter((m) => planned.has(m.code.toLowerCase())).map((m) => m.id);
+  });
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const markerMap = new Map(markers.map((m) => [m.id, m]));
-  const plannedCodes = new Set((fromPlan?.markerCodes ?? []).map((c) => c.toLowerCase()));
-  const formMarkers = showAllMarkers ? markers : markers.filter((m) => plannedCodes.has(m.code.toLowerCase()));
+  const formMarkers = selectedIds.map((id) => markerMap.get(id)).filter((m): m is LabMarkerDefinition => !!m);
+
+  const addMarker = (m: LabMarkerDefinition) => {
+    setFormError(null);
+    setSelectedIds((ids) => (ids.includes(m.id) ? ids : [...ids, m.id]));
+  };
+
+  const removeMarker = (id: string) => {
+    setSelectedIds((ids) => ids.filter((i) => i !== id));
+    setValues(({ [id]: _removed, ...rest }) => rest);
+  };
 
   const handleSave = async () => {
     const numeric: Record<string, number> = {};
@@ -57,7 +76,7 @@ export function BloodTestSheet({
     }
     const invalid: string[] = [];
     Object.entries(values).forEach(([markerId, raw]) => {
-      if (raw.trim() === '') return;
+      if (raw.trim() === '' || !selectedIds.includes(markerId)) return;
       const parsed = parseFloat(raw.replace(',', '.'));
       if (isNaN(parsed)) invalid.push(markerMap.get(markerId)?.name ?? markerId);
       else numeric[markerId] = parsed;
@@ -110,7 +129,7 @@ export function BloodTestSheet({
       onClose={onClose}
       icon={Syringe}
       title={editing ? 'Modifier la prise de sang' : 'Saisir une prise de sang'}
-      subtitle="Laisse vide les analyses non réalisées">
+      subtitle="Ajoute les molécules dosées puis leur valeur">
       <DateField label="Date de la prise de sang" value={date} onChange={setDate} mode="past" />
       <Field label="Notes / contexte">
         <TextInput
@@ -121,32 +140,44 @@ export function BloodTestSheet({
           placeholderTextColor={Palette.textMuted}
         />
       </Field>
-      <View style={{ gap: 8 }}>
-        {formMarkers.map((m) => (
-          <View key={m.id} style={styles.inputRow}>
-            <View style={{ flex: 1 }}>
-              <AppText variant="labelMd">{m.name}</AppText>
-              <AppText variant="bodySm" color={Palette.textMuted}>
-                Cible {m.minFunctional}–{m.maxFunctional} {m.unit}
-              </AppText>
+      <Field label="Molécules dosées">
+        <View style={{ gap: 8 }}>
+          {formMarkers.map((m) => (
+            <View key={m.id} style={styles.inputRow}>
+              <View style={{ flex: 1 }}>
+                <AppText variant="labelMd">{m.name}</AppText>
+                <AppText variant="bodySm" color={Palette.textMuted}>
+                  Cible {m.minFunctional}–{m.maxFunctional} {m.unit}
+                </AppText>
+              </View>
+              <TextInput
+                style={styles.valueInput}
+                keyboardType="numeric"
+                placeholder={m.unit}
+                placeholderTextColor={Palette.textMuted}
+                value={values[m.id] || ''}
+                onChangeText={(val) => {
+                  setFormError(null);
+                  setValues((prev) => ({ ...prev, [m.id]: val }));
+                }}
+              />
+              <Pressable
+                onPress={() => removeMarker(m.id)}
+                style={sharedStyles.roundBtn}
+                hitSlop={6}
+                accessibilityLabel={`Retirer ${m.name}`}>
+                <X size={16} color={Palette.text} />
+              </Pressable>
             </View>
-            <TextInput
-              style={styles.valueInput}
-              keyboardType="numeric"
-              placeholder={m.unit}
-              placeholderTextColor={Palette.textMuted}
-              value={values[m.id] || ''}
-              onChangeText={(val) => {
-                setFormError(null);
-                setValues((prev) => ({ ...prev, [m.id]: val }));
-              }}
-            />
-          </View>
-        ))}
-        {!showAllMarkers && (
-          <PillButton label="Afficher toutes les molécules" variant="ghost" compact onPress={() => setShowAllMarkers(true)} />
-        )}
-      </View>
+          ))}
+          <MarkerSearch
+            markers={markers}
+            isSelected={(m) => selectedIds.includes(m.id)}
+            onPick={addMarker}
+            onMarkersChange={onMarkersChange}
+          />
+        </View>
+      </Field>
       {formError ? (
         <AppText variant="bodySm" color={Palette.coralDeep} style={{ textAlign: 'center' }}>
           {formError}
@@ -173,7 +204,7 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   valueInput: {
-    width: 104,
+    width: 92,
     height: 42,
     borderRadius: Radius.full,
     backgroundColor: Palette.containerLow,

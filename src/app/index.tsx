@@ -203,6 +203,7 @@ export default function DashboardScreen() {
           fromPlan={completing.item}
           onTestsChange={setLabTests}
           onCheckupsChange={setCheckups}
+          onMarkersChange={setLabMarkers}
         />
       )}
       {completing?.item.kind === 'exam' && (

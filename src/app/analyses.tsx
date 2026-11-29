@@ -356,6 +356,7 @@ export default function AnalysesScreen() {
           fromPlan={bloodSheet.fromPlan}
           onTestsChange={setLabTests}
           onCheckupsChange={setCheckups}
+          onMarkersChange={setMarkers}
         />
       )}
       {examSheet && (
