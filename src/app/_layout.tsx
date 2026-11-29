@@ -385,6 +385,11 @@ function AppRoot() {
         name="marker/[id]"
         options={{ href: null, headerShown: false }}
       />
+      {/* Route cachée : antécédents d'un examen, ouverte depuis Analyses > Examens */}
+      <Tabs.Screen
+        name="exam/[id]"
+        options={{ href: null, headerShown: false }}
+      />
       {/* Route cachée : détail d'un traitement, ouverte depuis Paramètres */}
       <Tabs.Screen
         name="medication/[id]"

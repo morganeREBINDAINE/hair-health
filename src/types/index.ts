@@ -152,11 +152,32 @@ export type CalendarFilterType =
   | 'hairLoss'
   | 'bloodTest';
 
+/** Ancien type fixe d'examen, remplacé par les catégories (conservé pour l'historique). */
 export type MedicalExamType = 'radio' | 'echographie';
+
+/** Catégorie d'examens (échographie, radio, scanner, IRM…). */
+export interface ExamCategory {
+  id: string;
+  name: string;
+}
+
+/** Examen type (ex. « Échographie thyroïdienne ») : relie les passages successifs d'un même examen. */
+export interface ExamDefinition {
+  id: string;
+  categoryId: string;
+  name: string;
+}
+
+export interface ExamCatalog {
+  categories: ExamCategory[];
+  definitions: ExamDefinition[];
+}
 
 export interface MedicalExam {
   id: string;
-  type: MedicalExamType;
+  /** Examen type ; null pour un examen antérieur aux catégories non encore repris. */
+  definitionId: string | null;
+  type?: MedicalExamType | null;
   date: string; // YYYY-MM-DD
   title: string;
   location: string;

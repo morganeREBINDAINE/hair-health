@@ -23,7 +23,7 @@ import { computeRecheckReminders } from '../lib/labStatus';
 import { SyncEvent, useInitialSyncing } from '../lib/syncEvent';
 import { Toast } from '../lib/toast';
 import { StorageService } from '../services/storageService';
-import { CheckupKind, DailyLog, LabMarkerDefinition, LabTest, PlannedCheckup } from '../types';
+import { CheckupKind, DailyLog, ExamCatalog, LabMarkerDefinition, LabTest, MedicalExam, PlannedCheckup } from '../types';
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -33,6 +33,8 @@ export default function DashboardScreen() {
   const [labTests, setLabTests] = useState<LabTest[]>([]);
   const [labMarkers, setLabMarkers] = useState<LabMarkerDefinition[]>([]);
   const [checkups, setCheckups] = useState<PlannedCheckup[]>([]);
+  const [exams, setExams] = useState<MedicalExam[]>([]);
+  const [examCatalog, setExamCatalog] = useState<ExamCatalog>({ categories: [], definitions: [] });
   const initialSyncing = useInitialSyncing();
   // Rendez-vous en cours de saisie (« C'est fait ») ; `session` sert de key au formulaire
   const [completing, setCompleting] = useState<{ item: PlannedCheckup; session: number } | null>(null);
@@ -45,16 +47,20 @@ export default function DashboardScreen() {
   const loadData = useCallback(async () => {
     try {
       // Tout est lu avant la mise à jour de l'état : le dashboard s'affiche en une seule fois, déjà rempli
-      const [all, tests, markers, planned] = await Promise.all([
+      const [all, tests, markers, planned, examList, catalog] = await Promise.all([
         StorageService.getAllDailyLogs(),
         StorageService.getLabTests(),
         StorageService.getLabMarkers(),
         StorageService.getPlannedCheckups(),
+        StorageService.getMedicalExams(),
+        StorageService.getExamCatalog(),
       ]);
       setLogs(Object.values(all).sort((a, b) => a.date.localeCompare(b.date)));
       setLabTests(tests);
       setLabMarkers(markers);
       setCheckups(planned);
+      setExams(examList);
+      setExamCatalog(catalog);
     } catch (e) {
       console.error('Erreur chargement dashboard:', e);
       Toast.error("Impossible de charger l'accueil");
@@ -213,8 +219,10 @@ export default function DashboardScreen() {
           onClose={() => setCompleting(null)}
           editing={null}
           fromPlan={completing.item}
-          // L'accueil n'affiche pas la liste des examens
-          onExamsChange={() => { }}
+          exams={exams}
+          catalog={examCatalog}
+          onCatalogChange={setExamCatalog}
+          onExamsChange={setExams}
           onCheckupsChange={setCheckups}
         />
       )}

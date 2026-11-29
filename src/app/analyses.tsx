@@ -2,7 +2,7 @@ import React, { useState, useCallback, useEffect } from 'react';
 import { ClipboardList, Stethoscope } from 'lucide-react-native';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { CheckupKind, CheckupPanel, LabMarkerDefinition, LabTest, MedicalExam, Pathology, PlannedCheckup } from '../types';
+import { CheckupKind, CheckupPanel, ExamCatalog, LabMarkerDefinition, LabTest, MedicalExam, Pathology, PlannedCheckup } from '../types';
 import { StorageService } from '../services/storageService';
 import { Toast } from '../lib/toast';
 import { actionError } from '../lib/errors';
@@ -79,6 +79,7 @@ export default function AnalysesScreen() {
   const [markers, setMarkers] = useState<LabMarkerDefinition[]>([]);
   const [labTests, setLabTests] = useState<LabTest[]>([]);
   const [exams, setExams] = useState<MedicalExam[]>([]);
+  const [examCatalog, setExamCatalog] = useState<ExamCatalog>({ categories: [], definitions: [] });
   const [checkups, setCheckups] = useState<PlannedCheckup[]>([]);
   const [pathologies, setPathologies] = useState<Pathology[]>([]);
   const [panels, setPanels] = useState<CheckupPanel[]>([]);
@@ -98,13 +99,14 @@ export default function AnalysesScreen() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [m, t, e, c, p, b] = await Promise.all([
+      const [m, t, e, c, p, b, cat] = await Promise.all([
         StorageService.getLabMarkers(),
         StorageService.getLabTests(),
         StorageService.getMedicalExams(),
         StorageService.getPlannedCheckups(),
         StorageService.getPathologies(),
         StorageService.getCheckupPanels(),
+        StorageService.getExamCatalog(),
       ]);
       setMarkers(m);
       setLabTests(t);
@@ -112,6 +114,7 @@ export default function AnalysesScreen() {
       setCheckups(c);
       setPathologies(p);
       setPanels(b);
+      setExamCatalog(cat);
     } catch (e) {
       console.error('[analyses] chargement', e);
       Toast.error('Impossible de charger les analyses');
@@ -264,6 +267,7 @@ export default function AnalysesScreen() {
           <ExamsTab
             loading={loading}
             exams={exams}
+            catalog={examCatalog}
             onExamsChange={setExams}
             onEditExam={(e) => openExam(e)}
           />
@@ -366,6 +370,9 @@ export default function AnalysesScreen() {
           onClose={() => setExamSheet(null)}
           editing={examSheet.editing}
           fromPlan={examSheet.fromPlan}
+          exams={exams}
+          catalog={examCatalog}
+          onCatalogChange={setExamCatalog}
           onExamsChange={setExams}
           onCheckupsChange={setCheckups}
         />
@@ -379,6 +386,7 @@ export default function AnalysesScreen() {
           editing={planSheet.editing}
           markers={markers}
           onMarkersChange={setMarkers}
+          examSuggestions={realizedExams}
           onSave={savePlan}
         />
       )}

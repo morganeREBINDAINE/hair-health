@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { CheckupPanel, DailyLog, DailyMedicationItem, FatigueLevel, LabMarkerDefinition, LabTest, MedicalExam, MedicationDefinition, Pathology, PlannedCheckup, ShampooType, TreatmentPlan } from '../types';
+import { CheckupPanel, DailyLog, DailyMedicationItem, ExamCatalog, ExamCategory, ExamDefinition, FatigueLevel, LabMarkerDefinition, LabTest, MedicalExam, MedicationDefinition, Pathology, PlannedCheckup, ShampooType, TreatmentPlan } from '../types';
 import { supabase } from '../lib/supabase';
 
 const KEYS = {
@@ -12,7 +12,11 @@ const KEYS = {
   PLANNED_CHECKUPS: '@hair_tracker_planned_checkups',
   PATHOLOGIES: '@hair_tracker_pathologies',
   CHECKUP_PANELS: '@hair_tracker_checkup_panels',
+  EXAM_CATEGORIES: '@hair_tracker_exam_categories',
+  EXAM_DEFINITIONS: '@hair_tracker_exam_definitions',
 };
+
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' });
 
 const byTitle = (a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title, 'fr');
 
@@ -25,7 +29,8 @@ function toRecheckMonths(raw: unknown): 6 | 12 | null {
 function mapExamRow(row: any): MedicalExam {
   return {
     id: row.id,
-    type: row.type,
+    definitionId: row.definition_id ?? null,
+    type: row.type ?? null,
     date: row.exam_date,
     title: row.title ?? '',
     location: row.location ?? '',
@@ -205,6 +210,14 @@ export const StorageService = {
   async getMedicalExams(): Promise<MedicalExam[]> {
     const exams = await readCachedList<MedicalExam>(KEYS.MEDICAL_EXAMS);
     return exams.sort((a, b) => b.date.localeCompare(a.date));
+  },
+
+  async getExamCatalog(): Promise<ExamCatalog> {
+    const [categories, definitions] = await Promise.all([
+      readCachedList<ExamCategory>(KEYS.EXAM_CATEGORIES),
+      readCachedList<ExamDefinition>(KEYS.EXAM_DEFINITIONS),
+    ]);
+    return { categories, definitions };
   },
 
   async getPlannedCheckups(): Promise<PlannedCheckup[]> {
@@ -745,7 +758,7 @@ export const StorageService = {
     const { data, error } = await supabase.from('medical_exams').upsert({
       id: exam.id,
       user_id: userId,
-      type: exam.type,
+      definition_id: exam.definitionId,
       exam_date: exam.date,
       title: exam.title,
       location: exam.location,
@@ -789,6 +802,44 @@ export const StorageService = {
     const updated = exams.filter((e) => e.id !== id);
     await AsyncStorage.setItem(KEYS.MEDICAL_EXAMS, JSON.stringify(updated));
     return updated;
+  },
+
+  /** Crée une catégorie d'examens ; renvoie le catalogue à jour et la catégorie créée. */
+  async addExamCategory(name: string): Promise<{ catalog: ExamCatalog; created: ExamCategory }> {
+    const userId = await getCurrentUserId();
+    if (!userId) throw new Error('Non authentifié');
+
+    const { data, error } = await supabase
+      .from('exam_categories')
+      .insert({ user_id: userId, name: name.trim() })
+      .select('*')
+      .single();
+    if (error || !data) throw error ?? new Error('Catégorie non enregistrée');
+
+    const created: ExamCategory = { id: data.id, name: data.name };
+    const catalog = await this.getExamCatalog();
+    const categories = [...catalog.categories.filter((c) => c.id !== created.id), created].sort(byName);
+    await AsyncStorage.setItem(KEYS.EXAM_CATEGORIES, JSON.stringify(categories));
+    return { catalog: { ...catalog, categories }, created };
+  },
+
+  /** Crée un examen type dans une catégorie ; renvoie le catalogue à jour et l'examen type créé. */
+  async addExamDefinition(categoryId: string, name: string): Promise<{ catalog: ExamCatalog; created: ExamDefinition }> {
+    const userId = await getCurrentUserId();
+    if (!userId) throw new Error('Non authentifié');
+
+    const { data, error } = await supabase
+      .from('exam_definitions')
+      .insert({ user_id: userId, category_id: categoryId, name: name.trim() })
+      .select('*')
+      .single();
+    if (error || !data) throw error ?? new Error('Examen non enregistré');
+
+    const created: ExamDefinition = { id: data.id, categoryId: data.category_id, name: data.name };
+    const catalog = await this.getExamCatalog();
+    const definitions = [...catalog.definitions.filter((d) => d.id !== created.id), created].sort(byName);
+    await AsyncStorage.setItem(KEYS.EXAM_DEFINITIONS, JSON.stringify(definitions));
+    return { catalog: { ...catalog, definitions }, created };
   },
 
   async savePlannedCheckup(item: PlannedCheckup): Promise<PlannedCheckup[]> {
@@ -1103,6 +1154,22 @@ export const StorageService = {
     const exams = (cloudExams ?? []).map(mapExamRow).sort((a, b) => b.date.localeCompare(a.date));
     await AsyncStorage.setItem(KEYS.MEDICAL_EXAMS, JSON.stringify(exams));
     synced += exams.length;
+
+    // ── 6 bis. Catégories et examens types ──
+    const [{ data: cloudCategories, error: categoriesError }, { data: cloudDefinitions, error: definitionsError }] =
+      await Promise.all([
+        supabase.from('exam_categories').select('*').eq('user_id', userId),
+        supabase.from('exam_definitions').select('*').eq('user_id', userId),
+      ]);
+    if (categoriesError) throw categoriesError;
+    if (definitionsError) throw definitionsError;
+    const categories: ExamCategory[] = (cloudCategories ?? []).map((c: any) => ({ id: c.id, name: c.name })).sort(byName);
+    const definitions: ExamDefinition[] = (cloudDefinitions ?? [])
+      .map((d: any) => ({ id: d.id, categoryId: d.category_id, name: d.name }))
+      .sort(byName);
+    await AsyncStorage.setItem(KEYS.EXAM_CATEGORIES, JSON.stringify(categories));
+    await AsyncStorage.setItem(KEYS.EXAM_DEFINITIONS, JSON.stringify(definitions));
+    synced += categories.length + definitions.length;
 
     // ── 7. Planifications ──
     const { data: cloudCheckups, error: checkupsError } = await supabase

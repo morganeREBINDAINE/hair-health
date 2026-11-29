@@ -5,7 +5,7 @@ import { Pressable, TextInput, View } from 'react-native';
 import { Palette } from '../../constants/theme';
 import { daysBetween, frDate, todayIso } from '../../lib/dates';
 import { CheckupKind, LabMarkerDefinition, PlannedCheckup } from '../../types';
-import { AppText, Card, IconCircle, PillButton, inputStyle } from '../ui';
+import { AppText, Card, Chip, IconCircle, PillButton, inputStyle } from '../ui';
 import { checkupAlerts } from '../../lib/analysisGroups';
 import { CheckupAlerts } from './CheckupAlerts';
 import { MarkerPicker } from './MarkerPicker';
@@ -30,6 +30,7 @@ export function PlanningSheet({
   editing,
   markers,
   onMarkersChange,
+  examSuggestions = [],
   onSave,
 }: {
   visible: boolean;
@@ -41,6 +42,8 @@ export function PlanningSheet({
   markers: LabMarkerDefinition[];
   /** Appelé avec la liste à jour après la création d'une molécule depuis la fiche. */
   onMarkersChange: (markers: LabMarkerDefinition[]) => void;
+  /** Examens déjà passés, reproposés en un appui pour planifier un examen. */
+  examSuggestions?: string[];
   /** Doit lever une erreur si l'enregistrement échoue. */
   onSave: (item: PlannedCheckup) => Promise<void>;
 }) {
@@ -106,6 +109,21 @@ export function PlanningSheet({
         />
       ) : (
         <Field label="Examens à réaliser" error={error}>
+          {examSuggestions.length > 0 && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {examSuggestions.map((label) => (
+                <Chip
+                  key={label}
+                  label={label}
+                  selected={examLabel.trim() === label}
+                  onPress={() => {
+                    setExamLabel(label);
+                    setError(null);
+                  }}
+                />
+              ))}
+            </View>
+          )}
           <TextInput
             style={inputStyle}
             value={examLabel}
