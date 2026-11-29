@@ -85,6 +85,8 @@ export interface LabMarkerDefinition {
   hidden?: boolean;
   /** Fréquence de contrôle quand la valeur est dans la norme (6 ou 12 mois). Absent = pas de rappel. */
   recheckMonths?: 6 | 12 | null;
+  /** Consignes de prélèvement mises en avant à la planification (ex. « À jeun »). Absent des caches antérieurs. */
+  alerts?: string[];
 }
 
 export interface LabTestValue {

@@ -58,3 +58,22 @@ export function buildCheckups(linked: LinkedAnalyses, date: string, note: string
   }
   return items;
 }
+
+/** Consignes proposées tant qu'aucune n'a été enregistrée. */
+export const DEFAULT_MARKER_ALERTS = ['À jeun', 'À distance de la biotine', 'Le matin'];
+
+/** Consignes de prélèvement des molécules d'un bilan, sans doublon, dans l'ordre des molécules. */
+export function checkupAlerts(codes: string[], markers: LabMarkerDefinition[]): string[] {
+  const wanted = new Set(codes.map((c) => c.toLowerCase()));
+  return markers
+    .filter((m) => wanted.has(m.code.toLowerCase()))
+    .flatMap((m) => m.alerts ?? [])
+    .reduce<string[]>((acc, a) => (a.trim() ? addUniqueLabel(acc, a.trim()) : acc), []);
+}
+
+/** Consignes déjà enregistrées sur une molécule (et suggestions par défaut), triées, pour être reproposées. */
+export function knownMarkerAlerts(markers: LabMarkerDefinition[]): string[] {
+  return [...DEFAULT_MARKER_ALERTS, ...markers.flatMap((m) => m.alerts ?? [])]
+    .reduce<string[]>((acc, a) => (a.trim() ? addUniqueLabel(acc, a.trim()) : acc), [])
+    .sort((a, b) => a.localeCompare(b, 'fr'));
+}

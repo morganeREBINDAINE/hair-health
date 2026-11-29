@@ -3,13 +3,14 @@ import { CalendarPlus, Droplets, ScanLine } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Palette } from '../../constants/theme';
-import { buildCheckups, markerName } from '../../lib/analysisGroups';
+import { buildCheckups, checkupAlerts, markerName } from '../../lib/analysisGroups';
 import { todayIso } from '../../lib/dates';
 import { actionError } from '../../lib/errors';
 import { Toast } from '../../lib/toast';
 import { StorageService } from '../../services/storageService';
 import { LabMarkerDefinition, LinkedAnalyses } from '../../types';
 import { AppText, PillButton } from '../ui';
+import { CheckupAlerts } from './CheckupAlerts';
 import { BottomSheet, DateField, sharedStyles } from './shared';
 
 /**
@@ -75,6 +76,7 @@ export function LaunchCheckupSheet({
           </View>
         </View>
       )}
+      {hasBlood && <CheckupAlerts alerts={checkupAlerts(linked.markerCodes, markers)} />}
       {linked.examLabels.map((label) => (
         <View key={label} style={sharedStyles.resultRow}>
           <View style={[sharedStyles.inlineLg, { gap: 10 }]}>

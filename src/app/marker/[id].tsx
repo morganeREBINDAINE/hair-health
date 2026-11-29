@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from 'react';
-import { View, StyleSheet, Pressable, ScrollView, useWindowDimensions, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, CircleCheck, Droplet, TriangleAlert, ChartLine, BellRing } from 'lucide-react-native';
+import { ArrowLeft, CircleCheck, Droplet, TriangleAlert, ChartLine, BellRing, Settings2 } from 'lucide-react-native';
 import { LabMarkerDefinition, LabTest } from '../../types';
 import { StorageService } from '../../services/storageService';
 import { Palette, Spacing, DockClearance, Radius } from '../../constants/theme';
@@ -9,10 +9,9 @@ import { AppText, Badge, Card, IconCircle, ScreenHeader, Segmented } from '../..
 import { TimeSeriesChart } from '../../components/charts';
 import { frDate, todayIso } from '../../lib/dates';
 import { Toast } from '../../lib/toast';
-import { actionError } from '../../lib/errors';
-import { computeRecheckReminders, OUT_OF_RANGE_RECHECK_MONTHS } from '../../lib/labStatus';
-
-type Frequency = 'none' | '6' | '12';
+import { computeRecheckReminders } from '../../lib/labStatus';
+import { CheckupAlerts } from '../../components/analyses/CheckupAlerts';
+import { MarkerSettingsSheet } from '../../components/analyses/MarkerSettingsSheet';
 
 type Period = '6m' | '1y' | '3y' | '5y';
 
@@ -28,16 +27,17 @@ export default function MarkerDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { width } = useWindowDimensions();
   const [period, setPeriod] = useState<Period>('1y');
-  const [marker, setMarker] = useState<LabMarkerDefinition | null>(null);
+  const [markers, setMarkers] = useState<LabMarkerDefinition[]>([]);
   const [labTests, setLabTests] = useState<LabTest[]>([]);
-  const [savingFrequency, setSavingFrequency] = useState(false);
+  // Fiche « Réglages » ; la valeur sert de key pour repartir de l'état enregistré
+  const [settingsSession, setSettingsSession] = useState<number | null>(null);
+  const marker = markers.find((m) => m.id === id) ?? null;
 
   useFocusEffect(
     useCallback(() => {
       (async () => {
         try {
-          const markers = await StorageService.getLabMarkers();
-          setMarker(markers.find((m) => m.id === id) ?? null);
+          setMarkers(await StorageService.getLabMarkers());
           setLabTests(await StorageService.getLabTests());
         } catch (e) {
           console.error('Erreur chargement analyse:', e);
@@ -60,23 +60,8 @@ export default function MarkerDetailScreen() {
 
   const goBack = () => router.navigate('/analyses');
 
-  const frequency: Frequency = marker?.recheckMonths ? (String(marker.recheckMonths) as Frequency) : 'none';
   const reminder = marker?.recheckMonths ? computeRecheckReminders(labTests, [marker], todayIso())[0] : null;
-
-  const changeFrequency = async (next: Frequency) => {
-    if (!marker || savingFrequency || next === frequency) return;
-    setSavingFrequency(true);
-    try {
-      const recheckMonths = next === 'none' ? null : (Number(next) as 6 | 12);
-      const markers = await StorageService.saveLabMarker({ ...marker, recheckMonths });
-      setMarker(markers.find((m) => m.id === marker.id) ?? null);
-    } catch (e) {
-      console.error('[marker] fréquence de suivi', e);
-      Toast.error(actionError(e, 'modifier le suivi'));
-    } finally {
-      setSavingFrequency(false);
-    }
-  };
+  const openSettings = () => setSettingsSession((n) => (n ?? 0) + 1);
 
   return (
     <View style={styles.screen}>
@@ -84,9 +69,16 @@ export default function MarkerDetailScreen() {
         title={marker?.name ?? 'Analyse'}
         eyebrow="Évolution"
         right={
-          <Pressable onPress={goBack} style={styles.backBtn} hitSlop={6} accessibilityLabel="Retour aux analyses">
-            <ArrowLeft size={18} color={Palette.text} />
-          </Pressable>
+          <View style={styles.inline}>
+            {marker && (
+              <Pressable onPress={openSettings} style={styles.backBtn} hitSlop={6} accessibilityLabel="Réglages de la molécule">
+                <Settings2 size={18} color={Palette.text} />
+              </Pressable>
+            )}
+            <Pressable onPress={goBack} style={styles.backBtn} hitSlop={6} accessibilityLabel="Retour aux analyses">
+              <ArrowLeft size={18} color={Palette.text} />
+            </Pressable>
+          </View>
         }
       />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -108,29 +100,15 @@ export default function MarkerDetailScreen() {
               </View>
             </View>
 
-            <Card style={{ gap: 12 }}>
-              <View style={styles.rowBetween}>
-                <View style={styles.inline}>
-                  <BellRing size={18} color={Palette.primary} />
-                  <AppText variant="labelMd">Fréquence de contrôle</AppText>
-                </View>
-                {savingFrequency && <ActivityIndicator size="small" color={Palette.primary} />}
+            <Card style={{ gap: 10 }} onPress={openSettings} accessibilityHint="Ouvre les réglages de la molécule">
+              <View style={styles.inline}>
+                <BellRing size={18} color={Palette.primary} />
+                <AppText variant="labelMd" style={{ flexShrink: 1 }}>
+                  {marker.recheckMonths
+                    ? `Contrôle tous les ${marker.recheckMonths === 12 ? 'ans' : '6 mois'} si dans la norme`
+                    : 'Aucun rappel de contrôle'}
+                </AppText>
               </View>
-              <Segmented
-                options={[
-                  { id: 'none', label: 'Aucun suivi' },
-                  { id: '6', label: '6 mois' },
-                  { id: '12', label: '1 an' },
-                ]}
-                value={frequency}
-                onChange={changeFrequency}
-                style={savingFrequency ? { opacity: 0.5 } : undefined}
-              />
-              <AppText variant="bodySm" color={Palette.textMuted}>
-                {frequency === 'none'
-                  ? "Pas de rappel sur l'accueil pour cette molécule."
-                  : `Dans la norme : contrôle tous les ${frequency === '12' ? 'ans' : '6 mois'}. Hors norme : tous les ${OUT_OF_RANGE_RECHECK_MONTHS} mois.`}
-              </AppText>
               {reminder && (
                 <AppText variant="labelMd" color={reminder.due ? Palette.coralDeep : Palette.text}>
                   {!reminder.dueDate
@@ -140,6 +118,7 @@ export default function MarkerDetailScreen() {
                     : `Prochain contrôle le ${frDate(reminder.dueDate)}`}
                 </AppText>
               )}
+              <CheckupAlerts alerts={marker.alerts ?? []} />
             </Card>
 
             <Segmented
@@ -218,6 +197,17 @@ export default function MarkerDetailScreen() {
           </>
         )}
       </ScrollView>
+
+      {marker && settingsSession !== null && (
+        <MarkerSettingsSheet
+          key={settingsSession}
+          visible
+          onClose={() => setSettingsSession(null)}
+          marker={marker}
+          markers={markers}
+          onMarkersChange={setMarkers}
+        />
+      )}
     </View>
   );
 }

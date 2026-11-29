@@ -4,6 +4,8 @@ import { Palette, Spacing } from '../../constants/theme';
 import { HOME_HORIZON_DAYS, type PlannedAgenda } from '../../lib/dashboard';
 import { daysBetween, frDate } from '../../lib/dates';
 import { LabMarkerDefinition, PlannedCheckup } from '../../types';
+import { checkupAlerts } from '../../lib/analysisGroups';
+import { CheckupAlerts } from '../analyses/CheckupAlerts';
 import { checkupLabel } from '../analyses/Planning';
 import { AppText, Badge, Card, IconCircle } from '../ui';
 import { HomeSection, SectionLink, homeStyles } from './shared';
@@ -52,6 +54,7 @@ export function PlannedSection({
         <PlannedCard
           item={planned[0]}
           label={checkupLabel(planned[0], markers)}
+          alerts={checkupAlerts(planned[0].markerCodes, markers)}
           today={today}
           single
           onOpen={() => onOpen(planned[0])}
@@ -64,6 +67,7 @@ export function PlannedSection({
               key={c.id}
               item={c}
               label={checkupLabel(c, markers)}
+              alerts={checkupAlerts(c.markerCodes, markers)}
               today={today}
               single={false}
               onOpen={() => onOpen(c)}
@@ -81,6 +85,7 @@ export function PlannedSection({
 function PlannedCard({
   item,
   label,
+  alerts,
   today,
   single,
   onOpen,
@@ -88,6 +93,8 @@ function PlannedCard({
 }: {
   item: PlannedCheckup;
   label: string;
+  /** Consignes de prélèvement des molécules prévues. */
+  alerts: string[];
   today: string;
   single: boolean;
   onOpen: () => void;
@@ -128,6 +135,8 @@ function PlannedCard({
         </View>
         <Badge label={when} tone={blood ? 'light' : 'dark'} />
       </View>
+
+      {blood && <CheckupAlerts alerts={alerts} compact color="#FFFFFF" />}
 
       <Pressable
         onPress={onDone}

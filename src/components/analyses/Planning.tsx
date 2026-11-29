@@ -6,6 +6,8 @@ import { Palette } from '../../constants/theme';
 import { daysBetween, frDate, todayIso } from '../../lib/dates';
 import { CheckupKind, LabMarkerDefinition, PlannedCheckup } from '../../types';
 import { AppText, Card, IconCircle, PillButton, inputStyle } from '../ui';
+import { checkupAlerts } from '../../lib/analysisGroups';
+import { CheckupAlerts } from './CheckupAlerts';
 import { MarkerPicker } from './MarkerPicker';
 import { BottomSheet, DateField, Field, sharedStyles } from './shared';
 
@@ -116,6 +118,7 @@ export function PlanningSheet({
           />
         </Field>
       )}
+      {kind === 'blood' && <CheckupAlerts alerts={checkupAlerts(codes, markers)} />}
       <Field label="Note (optionnel)">
         <TextInput
           style={[inputStyle, sharedStyles.multiline]}
@@ -175,6 +178,7 @@ export function PlannedSection({
                 </Pressable>
               </View>
             </View>
+            {item.kind === 'blood' && <CheckupAlerts alerts={checkupAlerts(item.markerCodes, markers)} />}
             {item.note ? (
               <AppText variant="bodySm" color={Palette.textVariant} style={{ fontStyle: 'italic' }}>
                 « {item.note} »

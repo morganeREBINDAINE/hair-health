@@ -523,6 +523,8 @@ export const StorageService = {
       description: marker.description,
       display_order: marker.displayOrder,
       recheck_months: marker.recheckMonths ?? null,
+      alerts: marker.alerts ?? [],
+      hidden: marker.hidden ?? false,
     };
 
     if (existing) {
@@ -1020,6 +1022,8 @@ export const StorageService = {
       description: m.description ?? '',
       displayOrder: m.display_order ?? 0,
       recheckMonths: toRecheckMonths(m.recheck_months),
+      alerts: toTextList(m.alerts),
+      hidden: m.hidden === true,
     }));
     await AsyncStorage.setItem(KEYS.LAB_MARKERS, JSON.stringify(markers));
     synced += markers.length;
