@@ -20,6 +20,7 @@ import { StorageService } from '../services/storageService';
 import { supabase, createSessionFromUrl } from '../lib/supabase';
 import { Toast } from '../lib/toast';
 import { SyncEvent } from '../lib/syncEvent';
+import { syncFromCloud } from '../lib/cloudSync';
 import LoginScreen from '../components/LoginScreen';
 import { QuickAddMenu } from '../components/QuickAddMenu';
 import { Palette, Elevation, Type } from '../constants/theme';
@@ -262,17 +263,14 @@ function AppRoot() {
       }
 
       if (event === 'SIGNED_OUT') {
+        SyncEvent.setSyncFailed(false);
         StorageService.clearCache().catch(console.warn);
       }
 
       if (newSession?.user && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED')) {
         try {
-          const { synced } = await StorageService.syncFromCloud(newSession.user.id);
-          if (synced > 0) console.log(`[Sync] ${synced} entrée(s) restaurée(s) depuis le cloud`);
-        } catch {
-          Toast.error('Connexion internet requise pour récupérer vos données');
+          await syncFromCloud(newSession.user.id);
         } finally {
-          SyncEvent.emit();
           if (isNewLogin) SyncEvent.setInitialSyncing(false);
         }
       }

@@ -21,6 +21,7 @@ import { todayIso } from '../lib/dates';
 import { actionError } from '../lib/errors';
 import { computeRecheckReminders } from '../lib/labStatus';
 import { SyncEvent, useInitialSyncing } from '../lib/syncEvent';
+import { SyncBanner } from '../components/home/SyncBanner';
 import { Toast } from '../lib/toast';
 import { StorageService } from '../services/storageService';
 import { CheckupKind, DailyLog, ExamCatalog, LabMarkerDefinition, LabTest, MedicalExam, PlannedCheckup } from '../types';
@@ -140,6 +141,8 @@ export default function DashboardScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Palette.obsidian} />}>
+        <SyncBanner />
+
         <TodayStatus today={today} logged={isDayLogged(todayLog)} onOpenEntry={() => openEntry()} />
 
         <KeyMetrics

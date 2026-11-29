@@ -986,19 +986,21 @@ export const StorageService = {
     let synced = 0;
 
     // ── 1. Daily logs ──
-    const { data: cloudLogs } = await supabase
+    const { data: cloudLogs, error: cloudLogsError } = await supabase
       .from('daily_logs')
       .select('*')
       .eq('user_id', userId);
+    if (cloudLogsError) throw cloudLogsError;
 
     if (cloudLogs) {
       const merged: Record<string, DailyLog> = {};
       for (const row of cloudLogs) {
         const date: string = row.date;
-        const { data: cloudMeds } = await supabase
+        const { data: cloudMeds, error: cloudMedsError } = await supabase
           .from('daily_medications')
           .select('*')
           .eq('daily_log_id', row.id);
+        if (cloudMedsError) throw cloudMedsError;
 
         const medications: DailyMedicationItem[] = (cloudMeds ?? []).map((m: any) => ({
           name: m.medication_name,
@@ -1037,11 +1039,12 @@ export const StorageService = {
     }
 
     // ── 2. Médicaments / compléments ──
-    const { data: cloudMedDefs } = await supabase
+    const { data: cloudMedDefs, error: cloudMedDefsError } = await supabase
       .from('medication_definitions')
       .select('*')
       .eq('user_id', userId)
       .order('display_order');
+    if (cloudMedDefsError) throw cloudMedDefsError;
 
     const medications: MedicationDefinition[] = (cloudMedDefs ?? []).map((m: any) => ({
       id: m.id,
@@ -1057,11 +1060,12 @@ export const StorageService = {
     synced += medications.length;
 
     // ── 3. Normes biologiques ──
-    const { data: cloudMarkers } = await supabase
+    const { data: cloudMarkers, error: cloudMarkersError } = await supabase
       .from('lab_marker_definitions')
       .select('*')
       .eq('user_id', userId)
       .order('display_order');
+    if (cloudMarkersError) throw cloudMarkersError;
 
     const markers: LabMarkerDefinition[] = (cloudMarkers ?? []).map((m: any) => ({
       id: m.id,
@@ -1080,11 +1084,12 @@ export const StorageService = {
     synced += markers.length;
 
     // ── 4. Bilans sanguins ──
-    const { data: cloudTests } = await supabase
+    const { data: cloudTests, error: cloudTestsError } = await supabase
       .from('lab_tests')
       .select('*')
       .eq('user_id', userId)
       .order('test_date', { ascending: false });
+    if (cloudTestsError) throw cloudTestsError;
 
     if (cloudTests) {
       const uuidToCode = new Map<string, string>();
@@ -1098,10 +1103,11 @@ export const StorageService = {
 
       const labTests: LabTest[] = [];
       for (const ct of cloudTests) {
-        const { data: cloudValues } = await supabase
+        const { data: cloudValues, error: cloudValuesError } = await supabase
           .from('lab_test_values')
           .select('*')
           .eq('lab_test_id', ct.id);
+        if (cloudValuesError) throw cloudValuesError;
 
         const values: Record<string, number> = {};
         for (const v of cloudValues ?? []) {
@@ -1124,10 +1130,11 @@ export const StorageService = {
     }
 
     // ── 5. Plans de traitement ──
-    const { data: cloudPlans } = await supabase
+    const { data: cloudPlans, error: cloudPlansError } = await supabase
       .from('treatment_plans')
       .select('*')
       .eq('user_id', userId);
+    if (cloudPlansError) throw cloudPlansError;
 
     const plans: TreatmentPlan[] = (cloudPlans ?? []).map((cp: any) => ({
       id: cp.id,
