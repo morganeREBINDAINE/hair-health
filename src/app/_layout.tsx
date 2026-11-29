@@ -4,6 +4,7 @@ import { Tabs } from 'expo-router';
 import { BottomTabBarProps } from 'expo-router/build/react-navigation/bottom-tabs';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Linking from 'expo-linking';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   useFonts,
@@ -207,8 +208,11 @@ const toastStyles = StyleSheet.create({
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <AppRoot />
-      <ErrorToast />
+      {/* Suivi du clavier : les formulaires défilent jusqu'au champ actif (Android edge-to-edge compris) */}
+      <KeyboardProvider>
+        <AppRoot />
+        <ErrorToast />
+      </KeyboardProvider>
     </SafeAreaProvider>
   );
 }

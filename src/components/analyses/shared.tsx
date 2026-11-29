@@ -3,15 +3,13 @@ import {
   View,
   StyleSheet,
   Pressable,
-  ScrollView,
   Modal,
-  KeyboardAvoidingView,
-  Platform,
   Animated,
   Easing,
   Dimensions,
 } from 'react-native';
 import { Calendar } from 'react-native-calendars';
+import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { CalendarDays, ChevronLeft, SlidersHorizontal, X, type LucideIcon } from 'lucide-react-native';
 import { LabMarkerDefinition } from '../../types';
 import { Palette, Spacing, DockClearance, Radius, Type } from '../../constants/theme';
@@ -118,7 +116,8 @@ export function BottomSheet({
 
   return (
     <Modal visible={visible} animationType="none" transparent onRequestClose={onClose}>
-      <KeyboardAvoidingView style={sharedStyles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/* La fiche remonte au-dessus du clavier, puis le contenu défile jusqu'au champ actif */}
+      <KeyboardAvoidingView style={sharedStyles.overlay} behavior="padding">
         <Animated.View style={[StyleSheet.absoluteFill, sharedStyles.backdrop, { opacity: backdrop }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         </Animated.View>
@@ -140,9 +139,12 @@ export function BottomSheet({
               <X size={18} color={Palette.text} />
             </Pressable>
           </View>
-          <ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
+          <KeyboardAwareScrollView
+            contentContainerStyle={{ gap: 14, paddingBottom: 24 }}
+            keyboardShouldPersistTaps="handled"
+            bottomOffset={24}>
             {children}
-          </ScrollView>
+          </KeyboardAwareScrollView>
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>

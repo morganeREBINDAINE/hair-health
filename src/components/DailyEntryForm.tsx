@@ -18,7 +18,8 @@ import {
 } from 'lucide-react-native';
 import { useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { FATIGUE_OPTIONS } from '../constants/fatigue';
 import { SHAMPOO_OPTIONS } from '../constants/hairCare';
 import { DockClearance, Palette, Radius, Spacing, Type } from '../constants/theme';
@@ -437,463 +438,462 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
   const anxiety = anxietyBadge(anxietyScore);
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView
-        style={styles.container}
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}>
-        {header}
+    <KeyboardAwareScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      bottomOffset={24}>
+      {header}
 
-        {initialSyncing && (
-          <View style={styles.sections}>
-            <SkeletonCard lines={2} height={120} />
-            <SkeletonCard lines={3} height={160} />
-            <SkeletonCard lines={3} height={160} />
-          </View>
-        )}
-        <View
-          style={[styles.sections, loading && { opacity: 0.5 }, initialSyncing && { display: 'none' }]}
-          pointerEvents={loading ? 'none' : 'auto'}>
-          {/* ── 0. Cycle menstruel (proposé seulement au bon moment) ── */}
-          {cycleCardVisible && (
-            <CollapsibleCard
-              icon={Droplet}
-              iconBg={Palette.raspberrySoft}
-              iconColor={Palette.raspberry}
-              title={SECTION_TITLES.cycle}
-              subtitle={cycleSubtitle(cycleStatus)}
-              right={periodToday ? <Badge label="Menstrues" tone="raspberry" /> : undefined}
-              expanded={isExpanded('cycle')}
-              onToggle={() => toggleSection('cycle')}>
+      {initialSyncing && (
+        <View style={styles.sections}>
+          <SkeletonCard lines={2} height={120} />
+          <SkeletonCard lines={3} height={160} />
+          <SkeletonCard lines={3} height={160} />
+        </View>
+      )}
+      <View
+        style={[styles.sections, loading && { opacity: 0.5 }, initialSyncing && { display: 'none' }]}
+        pointerEvents={loading ? 'none' : 'auto'}>
+        {/* ── 0. Cycle menstruel (proposé seulement au bon moment) ── */}
+        {cycleCardVisible && (
+          <CollapsibleCard
+            icon={Droplet}
+            iconBg={Palette.raspberrySoft}
+            iconColor={Palette.raspberry}
+            title={SECTION_TITLES.cycle}
+            subtitle={cycleSubtitle(cycleStatus)}
+            right={periodToday ? <Badge label="Menstrues" tone="raspberry" /> : undefined}
+            expanded={isExpanded('cycle')}
+            onToggle={() => toggleSection('cycle')}>
+            <ToggleRow
+              title="Règles aujourd'hui"
+              subtitle="Flux, douleur et note du jour"
+              value={periodToday}
+              onValueChange={handlePeriodTodayChange}
+              activeColor={Palette.raspberry}
+              activeBg={Palette.raspberrySoft}
+            />
+            {periodToday && (
+              <View style={{ gap: 16 }}>
+                <View style={{ gap: 8 }}>
+                  <View style={styles.rowBetween}>
+                    <AppText variant="labelMd">Flux</AppText>
+                    {flow !== null && <Badge label={`${flow} / 10 · ${flowLabel(flow)}`} tone="neutral" />}
+                  </View>
+                  <View style={styles.rowBetween}>
+                    <AppText variant="bodySm" color={Palette.textMuted}>
+                      1 (Très léger)
+                    </AppText>
+                    <AppText variant="bodySm" color={Palette.textMuted}>
+                      10 (Très abondant)
+                    </AppText>
+                  </View>
+                  <View style={styles.scale}>
+                    {Array.from({ length: 10 }).map((_, i) => {
+                      const value = i + 1;
+                      const selected = flow === value;
+                      return (
+                        <Pressable
+                          key={value}
+                          onPress={() => setFlow(selected ? null : value)}
+                          style={({ pressed }) => [
+                            styles.scaleBtn,
+                            selected && { backgroundColor: Palette.raspberry },
+                            pressed && { transform: [{ scale: 0.9 }] },
+                          ]}>
+                          <AppText variant="labelMd" color={selected ? '#FFFFFF' : Palette.text}>
+                            {value}
+                          </AppText>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  {cycleErrors.flow && <FieldError text={cycleErrors.flow} />}
+                </View>
+
+                <View style={styles.inlineRow}>
+                  <AppText variant="labelMd">Douleur</AppText>
+                  <Segmented
+                    options={[
+                      { id: 'absente', label: 'Absente' },
+                      { id: 'presente', label: 'Présente' },
+                    ]}
+                    value={pain ? 'presente' : 'absente'}
+                    onChange={(v) => setPain(v === 'presente')}
+                  />
+                </View>
+
+                <NoteField
+                  value={periodNote}
+                  onChangeText={setPeriodNote}
+                  placeholder="Petite note (ex : crampes le matin)"
+                  maxLength={NOTE_MAX_LENGTH}
+                  error={cycleErrors.note}
+                />
+              </View>
+            )}
+
+            {/* « Plus de règles » : seulement les jours sans règles (ou fin déjà saisie sur un ancien journal) */}
+            {(!periodToday || periodEnded) && (
               <ToggleRow
-                title="Règles aujourd'hui"
-                subtitle="Flux, douleur et note du jour"
-                value={periodToday}
-                onValueChange={handlePeriodTodayChange}
+                icon={Clock}
+                title="Plus de règles"
+                subtitle="Les règles se sont arrêtées aujourd'hui"
+                value={periodEnded}
+                onValueChange={setPeriodEnded}
                 activeColor={Palette.raspberry}
                 activeBg={Palette.raspberrySoft}
               />
-              {periodToday && (
-                <View style={{ gap: 16 }}>
-                  <View style={{ gap: 8 }}>
-                    <View style={styles.rowBetween}>
-                      <AppText variant="labelMd">Flux</AppText>
-                      {flow !== null && <Badge label={`${flow} / 10 · ${flowLabel(flow)}`} tone="neutral" />}
-                    </View>
-                    <View style={styles.rowBetween}>
-                      <AppText variant="bodySm" color={Palette.textMuted}>
-                        1 (Très léger)
-                      </AppText>
-                      <AppText variant="bodySm" color={Palette.textMuted}>
-                        10 (Très abondant)
-                      </AppText>
-                    </View>
-                    <View style={styles.scale}>
-                      {Array.from({ length: 10 }).map((_, i) => {
-                        const value = i + 1;
-                        const selected = flow === value;
-                        return (
-                          <Pressable
-                            key={value}
-                            onPress={() => setFlow(selected ? null : value)}
-                            style={({ pressed }) => [
-                              styles.scaleBtn,
-                              selected && { backgroundColor: Palette.raspberry },
-                              pressed && { transform: [{ scale: 0.9 }] },
-                            ]}>
-                            <AppText variant="labelMd" color={selected ? '#FFFFFF' : Palette.text}>
-                              {value}
-                            </AppText>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                    {cycleErrors.flow && <FieldError text={cycleErrors.flow} />}
-                  </View>
-
-                  <View style={styles.inlineRow}>
-                    <AppText variant="labelMd">Douleur</AppText>
-                    <Segmented
-                      options={[
-                        { id: 'absente', label: 'Absente' },
-                        { id: 'presente', label: 'Présente' },
-                      ]}
-                      value={pain ? 'presente' : 'absente'}
-                      onChange={(v) => setPain(v === 'presente')}
-                    />
-                  </View>
-
-                  <NoteField
-                    value={periodNote}
-                    onChangeText={setPeriodNote}
-                    placeholder="Petite note (ex : crampes le matin)"
-                    maxLength={NOTE_MAX_LENGTH}
-                    error={cycleErrors.note}
-                  />
-                </View>
-              )}
-
-              {/* « Plus de règles » : seulement les jours sans règles (ou fin déjà saisie sur un ancien journal) */}
-              {(!periodToday || periodEnded) && (
-                <ToggleRow
-                  icon={Clock}
-                  title="Plus de règles"
-                  subtitle="Les règles se sont arrêtées aujourd'hui"
-                  value={periodEnded}
-                  onValueChange={setPeriodEnded}
-                  activeColor={Palette.raspberry}
-                  activeBg={Palette.raspberrySoft}
-                />
-              )}
-              {periodEnded && (
-                <View style={{ gap: 6 }}>
-                  <AppText variant="labelMd">Heure de fin</AppText>
-                  <TextInput
-                    style={[inputStyle, styles.input]}
-                    value={endTime}
-                    onChangeText={setEndTime}
-                    placeholder="Ex : 14:30"
-                    placeholderTextColor={Palette.textMuted}
-                    keyboardType="numbers-and-punctuation"
-                    maxLength={5}
-                  />
-                  {cycleErrors.time && <FieldError text={cycleErrors.time} />}
-                  {periodToday && !cycleErrors.time && (
-                    <AppText variant="bodySm" color={Palette.textMuted}>
-                      Règles le matin, arrêtées à {normalizeTime(endTime)}.
-                    </AppText>
-                  )}
-                </View>
-              )}
-            </CollapsibleCard>
-          )}
-
-          {/* ── 1. Anxiété & état mental ── */}
-          <CollapsibleCard
-            icon={Brain}
-            iconBg={Palette.coralSoft}
-            iconColor={Palette.coralDeep}
-            title={SECTION_TITLES.mental}
-            right={<Badge label={anxiety.label} tone={anxiety.tone} />}
-            expanded={isExpanded('mental')}
-            onToggle={() => toggleSection('mental')}>
-            <View style={{ gap: 8 }}>
-              <View style={styles.rowBetween}>
-                <AppText variant="bodySm" color={Palette.textMuted}>
-                  0 (Paisible)
-                </AppText>
-                <AppText variant="bodySm" color={Palette.textMuted}>
-                  10 (Accablant)
-                </AppText>
-              </View>
-              <View style={styles.scale}>
-                {Array.from({ length: 11 }).map((_, score) => {
-                  const selected = anxietyScore === score;
-                  return (
-                    <Pressable
-                      key={score}
-                      onPress={() => setAnxietyScore(selected ? null : score)}
-                      style={({ pressed }) => [
-                        styles.scaleBtn,
-                        selected && styles.scaleBtnActive,
-                        pressed && { transform: [{ scale: 0.9 }] },
-                      ]}>
-                      <AppText variant="labelMd" color={selected ? '#FFFFFF' : Palette.text}>
-                        {score}
-                      </AppText>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-            <ToggleRow
-              icon={Wind}
-              title="Boule dans la gorge"
-              subtitle="Sensation d'oppression ou spasme"
-              value={lumpInThroat}
-              onValueChange={setLumpInThroat}
-              activeColor={Palette.coralDeep}
-              activeBg={Palette.coralSoft}
-            />
-            <ToggleRow
-              icon={HeartCrack}
-              title="Grosse dispute de couple"
-              subtitle="Événement de stress relationnel aigu"
-              value={conflictWithHusband}
-              onValueChange={setConflictWithHusband}
-              activeColor={Palette.coralDeep}
-              activeBg={Palette.coralSoft}
-            />
-            {conflictWithHusband && (
-              <NoteField
-                value={conflictNote}
-                onChangeText={setConflictNote}
-                placeholder="Décris la dispute (facultatif)"
-                maxLength={SECTION_NOTE_MAX_LENGTH}
-                error={conflictNoteError}
-              />
             )}
-            <NoteField
-              label="Note"
-              value={mentalNote}
-              onChangeText={setMentalNote}
-              placeholder="Ressenti, contexte… (facultatif)"
-              maxLength={SECTION_NOTE_MAX_LENGTH}
-              error={mentalNoteError}
-            />
-          </CollapsibleCard>
-
-          {/* ── 2. Sommeil & fatigue ── */}
-          <CollapsibleCard
-            icon={Moon}
-            title={SECTION_TITLES.sleep}
-            right={
-              sleepValue !== null && !sleepError ? <Badge label={`${formatHours(sleepValue)} h`} tone="neutral" /> : undefined
-            }
-            expanded={isExpanded('sleep')}
-            onToggle={() => toggleSection('sleep')}>
-            <View style={{ gap: 10 }}>
-              <AppText variant="labelMd">Heures de sommeil</AppText>
-              <View style={styles.wrap}>
-                {SLEEP_QUICK.map((h) => {
-                  const selected = sleepValue === h;
-                  return (
-                    <Chip
-                      key={h}
-                      label={`${formatHours(h)} h`}
-                      selected={selected}
-                      onPress={() => setSleepHours(selected ? '' : formatHours(h))}
-                      style={!selected && styles.flatChip}
-                    />
-                  );
-                })}
+            {periodEnded && (
+              <View style={{ gap: 6 }}>
+                <AppText variant="labelMd">Heure de fin</AppText>
+                <TextInput
+                  style={[inputStyle, styles.input]}
+                  value={endTime}
+                  onChangeText={setEndTime}
+                  placeholder="Ex : 14:30"
+                  placeholderTextColor={Palette.textMuted}
+                  keyboardType="numbers-and-punctuation"
+                  maxLength={5}
+                />
+                {cycleErrors.time && <FieldError text={cycleErrors.time} />}
+                {periodToday && !cycleErrors.time && (
+                  <AppText variant="bodySm" color={Palette.textMuted}>
+                    Règles le matin, arrêtées à {normalizeTime(endTime)}.
+                  </AppText>
+                )}
               </View>
-              <TextInput
-                style={[inputStyle, styles.input]}
-                keyboardType="decimal-pad"
-                value={sleepHours}
-                onChangeText={setSleepHours}
-                placeholder="Ou valeur précise, ex : 5,5"
-                placeholderTextColor={Palette.textMuted}
-              />
-              {sleepError && <FieldError text={sleepError} />}
-            </View>
-            <View style={{ gap: 10 }}>
-              <AppText variant="labelMd">Fatigue au réveil</AppText>
-              <View style={styles.wrap}>
-                {FATIGUE_OPTIONS.map((opt) => {
-                  const selected = fatigueLevel === opt.id;
-                  return (
-                    <Chip
-                      key={opt.id}
-                      label={opt.label}
-                      selected={selected}
-                      onPress={() => setFatigueLevel(selected ? null : opt.id)}
-                      style={!selected && styles.flatChip}
-                    />
-                  );
-                })}
-              </View>
-            </View>
+            )}
           </CollapsibleCard>
+        )}
 
-          {/* ── 3. Traitements & suppléments ── */}
-          <CollapsibleCard
-            icon={Pill}
-            iconBg={Palette.limeSoft}
-            iconColor={Palette.primary}
-            title={SECTION_TITLES.meds}
-            right={<Badge label={`${takenCount} / ${medications.length} pris`} tone="limeSoft" />}
-            expanded={isExpanded('meds')}
-            onToggle={() => toggleSection('meds')}>
-            <View style={{ gap: 8 }}>
-              {medications.map((item, index) => {
-                const isForcapil = item.name.toLowerCase().includes('forcapil');
+        {/* ── 1. Anxiété & état mental ── */}
+        <CollapsibleCard
+          icon={Brain}
+          iconBg={Palette.coralSoft}
+          iconColor={Palette.coralDeep}
+          title={SECTION_TITLES.mental}
+          right={<Badge label={anxiety.label} tone={anxiety.tone} />}
+          expanded={isExpanded('mental')}
+          onToggle={() => toggleSection('mental')}>
+          <View style={{ gap: 8 }}>
+            <View style={styles.rowBetween}>
+              <AppText variant="bodySm" color={Palette.textMuted}>
+                0 (Paisible)
+              </AppText>
+              <AppText variant="bodySm" color={Palette.textMuted}>
+                10 (Accablant)
+              </AppText>
+            </View>
+            <View style={styles.scale}>
+              {Array.from({ length: 11 }).map((_, score) => {
+                const selected = anxietyScore === score;
                 return (
-                  <View key={item.name} style={[styles.medRow, item.taken && styles.medRowActive]}>
-                    <Pressable style={styles.medLeft} onPress={() => handleToggleMed(index)} hitSlop={4}>
-                      <View style={[styles.checkbox, item.taken && styles.checkboxActive]}>
-                        {item.taken && <Check size={14} color={Palette.onLime} strokeWidth={3} />}
-                      </View>
-                      <AppText
-                        variant="bodyMd"
-                        color={item.taken ? Palette.text : Palette.textMuted}
-                        style={{ flexShrink: 1, fontFamily: item.taken ? Type.labelMd.fontFamily : Type.bodyMd.fontFamily }}>
-                        {item.name}
-                      </AppText>
-                    </Pressable>
-                    {isForcapil ? (
-                      <Segmented
-                        options={[
-                          { id: '1 comprimé', label: '1 comp.' },
-                          { id: '2 comprimés', label: '2 comp.' },
-                        ]}
-                        value={item.dosage}
-                        onChange={(dose) => handleUpdateMedDosage(index, dose)}
-                      />
-                    ) : (
-                      <TextInput
-                        style={styles.dosageInput}
-                        value={item.dosage}
-                        onChangeText={(val) => handleUpdateMedDosage(index, val)}
-                        placeholder="Dosage"
-                        placeholderTextColor={Palette.textMuted}
-                      />
-                    )}
-                  </View>
+                  <Pressable
+                    key={score}
+                    onPress={() => setAnxietyScore(selected ? null : score)}
+                    style={({ pressed }) => [
+                      styles.scaleBtn,
+                      selected && styles.scaleBtnActive,
+                      pressed && { transform: [{ scale: 0.9 }] },
+                    ]}>
+                    <AppText variant="labelMd" color={selected ? '#FFFFFF' : Palette.text}>
+                      {score}
+                    </AppText>
+                  </Pressable>
                 );
               })}
             </View>
-
-            {!showAddMed ? (
-              <PillButton
-                label="Ajouter un médicament / complément"
-                icon={CirclePlus}
-                variant="ghost"
-                compact
-                onPress={() => setShowAddMed(true)}
-              />
-            ) : (
-              <View style={styles.addMed}>
-                <AppText variant="labelMd">Nouveau complément</AppText>
-                <TextInput
-                  style={[inputStyle, styles.input, styles.inputOnLow]}
-                  value={newMedName}
-                  onChangeText={(v) => {
-                    setNewMedName(v);
-                    if (newMedNameError) setNewMedNameError(undefined);
-                  }}
-                  placeholder="Nom (ex : Zinc, Huile d'onagre…)"
-                  placeholderTextColor={Palette.textMuted}
-                  editable={!addingMed}
-                />
-                {newMedNameError && <FieldError text={newMedNameError} />}
-                <TextInput
-                  style={[inputStyle, styles.input, styles.inputOnLow]}
-                  value={newMedDosage}
-                  onChangeText={setNewMedDosage}
-                  placeholder="Dosage habituel (ex : 1 gélule)"
-                  placeholderTextColor={Palette.textMuted}
-                  editable={!addingMed}
-                />
-                <View style={styles.addMedActions}>
-                  <PillButton
-                    label="Annuler"
-                    variant="ghost"
-                    compact
-                    disabled={addingMed}
-                    onPress={() => {
-                      setShowAddMed(false);
-                      setNewMedNameError(undefined);
-                    }}
-                    style={{ flex: 1 }}
-                  />
-                  <PillButton
-                    label="Ajouter"
-                    variant="lime"
-                    icon={Check}
-                    compact
-                    loading={addingMed}
-                    onPress={handleAddNewMed}
-                    style={{ flex: 1 }}
-                  />
-                </View>
-              </View>
-            )}
-          </CollapsibleCard>
-
-          {/* ── 4. Cheveux & soins ── */}
-          <CollapsibleCard
-            icon={Sparkles}
-            iconBg={Palette.limeSoft}
-            iconColor={Palette.primary}
-            title={SECTION_TITLES.hair}
-            right={
-              hairLossValue !== null ? (
-                <Badge label={`${hairLossValue} cheveu${hairLossValue > 1 ? 'x' : ''}`} tone="neutral" />
-              ) : undefined
-            }
-            expanded={isExpanded('hair')}
-            onToggle={() => toggleSection('hair')}>
-            <ToggleRow icon={ShowerHead} title="Lavage des cheveux" value={hairWashDone} onValueChange={setHairWashDone} />
-            {hairWashDone && (
-              <View style={styles.wrap}>
-                {SHAMPOO_OPTIONS.map((opt) => {
-                  const selected = shampooType === opt.id;
-                  return (
-                    <Chip
-                      key={opt.id}
-                      label={opt.label}
-                      icon={Droplets}
-                      selected={selected}
-                      onPress={() => setShampooType(selected ? null : opt.id)}
-                      style={!selected && styles.flatChip}
-                    />
-                  );
-                })}
-              </View>
-            )}
-
-            <View style={{ gap: 10 }}>
-              <AppText variant="labelMd">Chute au réveil pré-douche + brossage</AppText>
-              <TextInput
-                style={[inputStyle, styles.input]}
-                keyboardType="number-pad"
-                value={hairLossAmount}
-                onChangeText={setHairLossAmount}
-                placeholder="Nombre estimé, ex : 35"
-                placeholderTextColor={Palette.textMuted}
-              />
-              {hairLossError && <FieldError text={hairLossError} />}
-            </View>
-
-            <View style={styles.tilesRow}>
-              <SwitchTile icon={Leaf} label="Soin henné" value={hennaDone} onValueChange={setHennaDone} />
-              <SwitchTile icon={Scissors} label="Coupe de cheveux" value={haircutDone} onValueChange={setHaircutDone} />
-            </View>
-
+          </View>
+          <ToggleRow
+            icon={Wind}
+            title="Boule dans la gorge"
+            subtitle="Sensation d'oppression ou spasme"
+            value={lumpInThroat}
+            onValueChange={setLumpInThroat}
+            activeColor={Palette.coralDeep}
+            activeBg={Palette.coralSoft}
+          />
+          <ToggleRow
+            icon={HeartCrack}
+            title="Grosse dispute de couple"
+            subtitle="Événement de stress relationnel aigu"
+            value={conflictWithHusband}
+            onValueChange={setConflictWithHusband}
+            activeColor={Palette.coralDeep}
+            activeBg={Palette.coralSoft}
+          />
+          {conflictWithHusband && (
             <NoteField
-              label="Note"
-              value={hairNote}
-              onChangeText={setHairNote}
-              placeholder="Observations, soins… (facultatif)"
+              value={conflictNote}
+              onChangeText={setConflictNote}
+              placeholder="Décris la dispute (facultatif)"
               maxLength={SECTION_NOTE_MAX_LENGTH}
-              error={hairNoteError}
-            />
-          </CollapsibleCard>
-
-          {!cycleCardVisible && (
-            <PillButton
-              label="Mes règles ont commencé"
-              icon={Droplet}
-              variant="ghost"
-              compact
-              onPress={handleDeclarePeriod}
+              error={conflictNoteError}
             />
           )}
+          <NoteField
+            label="Note"
+            value={mentalNote}
+            onChangeText={setMentalNote}
+            placeholder="Ressenti, contexte… (facultatif)"
+            maxLength={SECTION_NOTE_MAX_LENGTH}
+            error={mentalNoteError}
+          />
+        </CollapsibleCard>
 
-          <View style={{ gap: 10, marginTop: 4 }}>
-            <PillButton
-              label={saving ? 'Sauvegarde en cours…' : 'Enregistrer la journée'}
-              icon={CircleCheck}
-              loading={saving}
-              disabled={hasFormErrors}
-              onPress={handleSave}
+        {/* ── 2. Sommeil & fatigue ── */}
+        <CollapsibleCard
+          icon={Moon}
+          title={SECTION_TITLES.sleep}
+          right={
+            sleepValue !== null && !sleepError ? <Badge label={`${formatHours(sleepValue)} h`} tone="neutral" /> : undefined
+          }
+          expanded={isExpanded('sleep')}
+          onToggle={() => toggleSection('sleep')}>
+          <View style={{ gap: 10 }}>
+            <AppText variant="labelMd">Heures de sommeil</AppText>
+            <View style={styles.wrap}>
+              {SLEEP_QUICK.map((h) => {
+                const selected = sleepValue === h;
+                return (
+                  <Chip
+                    key={h}
+                    label={`${formatHours(h)} h`}
+                    selected={selected}
+                    onPress={() => setSleepHours(selected ? '' : formatHours(h))}
+                    style={!selected && styles.flatChip}
+                  />
+                );
+              })}
+            </View>
+            <TextInput
+              style={[inputStyle, styles.input]}
+              keyboardType="decimal-pad"
+              value={sleepHours}
+              onChangeText={setSleepHours}
+              placeholder="Ou valeur précise, ex : 5,5"
+              placeholderTextColor={Palette.textMuted}
             />
-            {hasFormErrors && (
-              <AppText variant="bodySm" color={Palette.error} style={{ textAlign: 'center' }}>
-                Corrige {erroredSections.length > 1 ? 'les cartes' : 'la carte'}{' '}
-                {erroredSections.map((k) => `« ${SECTION_TITLES[k]} »`).join(', ')} pour enregistrer.
-              </AppText>
-            )}
-            <AppText variant="bodySm" color={Palette.textMuted} style={{ textAlign: 'center' }}>
-              Journée du {frDate(selectedDate)}
-            </AppText>
+            {sleepError && <FieldError text={sleepError} />}
           </View>
+          <View style={{ gap: 10 }}>
+            <AppText variant="labelMd">Fatigue au réveil</AppText>
+            <View style={styles.wrap}>
+              {FATIGUE_OPTIONS.map((opt) => {
+                const selected = fatigueLevel === opt.id;
+                return (
+                  <Chip
+                    key={opt.id}
+                    label={opt.label}
+                    selected={selected}
+                    onPress={() => setFatigueLevel(selected ? null : opt.id)}
+                    style={!selected && styles.flatChip}
+                  />
+                );
+              })}
+            </View>
+          </View>
+        </CollapsibleCard>
+
+        {/* ── 3. Traitements & suppléments ── */}
+        <CollapsibleCard
+          icon={Pill}
+          iconBg={Palette.limeSoft}
+          iconColor={Palette.primary}
+          title={SECTION_TITLES.meds}
+          right={<Badge label={`${takenCount} / ${medications.length} pris`} tone="limeSoft" />}
+          expanded={isExpanded('meds')}
+          onToggle={() => toggleSection('meds')}>
+          <View style={{ gap: 8 }}>
+            {medications.map((item, index) => {
+              const isForcapil = item.name.toLowerCase().includes('forcapil');
+              return (
+                <View key={item.name} style={[styles.medRow, item.taken && styles.medRowActive]}>
+                  <Pressable style={styles.medLeft} onPress={() => handleToggleMed(index)} hitSlop={4}>
+                    <View style={[styles.checkbox, item.taken && styles.checkboxActive]}>
+                      {item.taken && <Check size={14} color={Palette.onLime} strokeWidth={3} />}
+                    </View>
+                    <AppText
+                      variant="bodyMd"
+                      color={item.taken ? Palette.text : Palette.textMuted}
+                      style={{ flexShrink: 1, fontFamily: item.taken ? Type.labelMd.fontFamily : Type.bodyMd.fontFamily }}>
+                      {item.name}
+                    </AppText>
+                  </Pressable>
+                  {isForcapil ? (
+                    <Segmented
+                      options={[
+                        { id: '1 comprimé', label: '1 comp.' },
+                        { id: '2 comprimés', label: '2 comp.' },
+                      ]}
+                      value={item.dosage}
+                      onChange={(dose) => handleUpdateMedDosage(index, dose)}
+                    />
+                  ) : (
+                    <TextInput
+                      style={styles.dosageInput}
+                      value={item.dosage}
+                      onChangeText={(val) => handleUpdateMedDosage(index, val)}
+                      placeholder="Dosage"
+                      placeholderTextColor={Palette.textMuted}
+                    />
+                  )}
+                </View>
+              );
+            })}
+          </View>
+
+          {!showAddMed ? (
+            <PillButton
+              label="Ajouter un médicament / complément"
+              icon={CirclePlus}
+              variant="ghost"
+              compact
+              onPress={() => setShowAddMed(true)}
+            />
+          ) : (
+            <View style={styles.addMed}>
+              <AppText variant="labelMd">Nouveau complément</AppText>
+              <TextInput
+                style={[inputStyle, styles.input, styles.inputOnLow]}
+                value={newMedName}
+                onChangeText={(v) => {
+                  setNewMedName(v);
+                  if (newMedNameError) setNewMedNameError(undefined);
+                }}
+                placeholder="Nom (ex : Zinc, Huile d'onagre…)"
+                placeholderTextColor={Palette.textMuted}
+                editable={!addingMed}
+              />
+              {newMedNameError && <FieldError text={newMedNameError} />}
+              <TextInput
+                style={[inputStyle, styles.input, styles.inputOnLow]}
+                value={newMedDosage}
+                onChangeText={setNewMedDosage}
+                placeholder="Dosage habituel (ex : 1 gélule)"
+                placeholderTextColor={Palette.textMuted}
+                editable={!addingMed}
+              />
+              <View style={styles.addMedActions}>
+                <PillButton
+                  label="Annuler"
+                  variant="ghost"
+                  compact
+                  disabled={addingMed}
+                  onPress={() => {
+                    setShowAddMed(false);
+                    setNewMedNameError(undefined);
+                  }}
+                  style={{ flex: 1 }}
+                />
+                <PillButton
+                  label="Ajouter"
+                  variant="lime"
+                  icon={Check}
+                  compact
+                  loading={addingMed}
+                  onPress={handleAddNewMed}
+                  style={{ flex: 1 }}
+                />
+              </View>
+            </View>
+          )}
+        </CollapsibleCard>
+
+        {/* ── 4. Cheveux & soins ── */}
+        <CollapsibleCard
+          icon={Sparkles}
+          iconBg={Palette.limeSoft}
+          iconColor={Palette.primary}
+          title={SECTION_TITLES.hair}
+          right={
+            hairLossValue !== null ? (
+              <Badge label={`${hairLossValue} cheveu${hairLossValue > 1 ? 'x' : ''}`} tone="neutral" />
+            ) : undefined
+          }
+          expanded={isExpanded('hair')}
+          onToggle={() => toggleSection('hair')}>
+          <ToggleRow icon={ShowerHead} title="Lavage des cheveux" value={hairWashDone} onValueChange={setHairWashDone} />
+          {hairWashDone && (
+            <View style={styles.wrap}>
+              {SHAMPOO_OPTIONS.map((opt) => {
+                const selected = shampooType === opt.id;
+                return (
+                  <Chip
+                    key={opt.id}
+                    label={opt.label}
+                    icon={Droplets}
+                    selected={selected}
+                    onPress={() => setShampooType(selected ? null : opt.id)}
+                    style={!selected && styles.flatChip}
+                  />
+                );
+              })}
+            </View>
+          )}
+
+          <View style={{ gap: 10 }}>
+            <AppText variant="labelMd">Chute au réveil pré-douche + brossage</AppText>
+            <TextInput
+              style={[inputStyle, styles.input]}
+              keyboardType="number-pad"
+              value={hairLossAmount}
+              onChangeText={setHairLossAmount}
+              placeholder="Nombre estimé, ex : 35"
+              placeholderTextColor={Palette.textMuted}
+            />
+            {hairLossError && <FieldError text={hairLossError} />}
+          </View>
+
+          <View style={styles.tilesRow}>
+            <SwitchTile icon={Leaf} label="Soin henné" value={hennaDone} onValueChange={setHennaDone} />
+            <SwitchTile icon={Scissors} label="Coupe de cheveux" value={haircutDone} onValueChange={setHaircutDone} />
+          </View>
+
+          <NoteField
+            label="Note"
+            value={hairNote}
+            onChangeText={setHairNote}
+            placeholder="Observations, soins… (facultatif)"
+            maxLength={SECTION_NOTE_MAX_LENGTH}
+            error={hairNoteError}
+          />
+        </CollapsibleCard>
+
+        {!cycleCardVisible && (
+          <PillButton
+            label="Mes règles ont commencé"
+            icon={Droplet}
+            variant="ghost"
+            compact
+            onPress={handleDeclarePeriod}
+          />
+        )}
+
+        <View style={{ gap: 10, marginTop: 4 }}>
+          <PillButton
+            label={saving ? 'Sauvegarde en cours…' : 'Enregistrer la journée'}
+            icon={CircleCheck}
+            loading={saving}
+            disabled={hasFormErrors}
+            onPress={handleSave}
+          />
+          {hasFormErrors && (
+            <AppText variant="bodySm" color={Palette.error} style={{ textAlign: 'center' }}>
+              Corrige {erroredSections.length > 1 ? 'les cartes' : 'la carte'}{' '}
+              {erroredSections.map((k) => `« ${SECTION_TITLES[k]} »`).join(', ')} pour enregistrer.
+            </AppText>
+          )}
+          <AppText variant="bodySm" color={Palette.textMuted} style={{ textAlign: 'center' }}>
+            Journée du {frDate(selectedDate)}
+          </AppText>
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </View>
+    </KeyboardAwareScrollView>
   );
 };
 

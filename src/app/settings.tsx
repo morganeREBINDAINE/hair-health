@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { SyncEvent, useInitialSyncing } from '../lib/syncEvent';
 import { Toast } from '../lib/toast';
-import { View, StyleSheet, ScrollView, Alert, TextInput, Pressable, Modal, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, StyleSheet, Alert, TextInput, Pressable, Modal } from 'react-native';
+import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { router, useFocusEffect } from 'expo-router';
 import {
   FileSpreadsheet,
@@ -282,7 +283,11 @@ export default function SettingsScreen() {
   return (
     <View style={styles.screen}>
       <ScreenHeader title="Paramètres" />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <KeyboardAwareScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        bottomOffset={24}>
 
         {/* ── Traitements par défaut ── */}
         <Card style={{ gap: 16 }}>
@@ -426,11 +431,11 @@ export default function SettingsScreen() {
             <PillButton label="Se déconnecter" icon={LogOut} variant="coral" compact onPress={handleLogout} />
           </Card>
         )}
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       {/* ── Modal Plan ── */}
       <Modal visible={showPlanModal} animationType="slide" transparent onRequestClose={() => setShowPlanModal(false)}>
-        <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={styles.overlay} behavior="padding">
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowPlanModal(false)} />
           <View style={styles.sheet}>
             <View style={styles.grabber} />
@@ -446,7 +451,10 @@ export default function SettingsScreen() {
                 <X size={18} color={Palette.text} />
               </Pressable>
             </View>
-            <ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
+            <KeyboardAwareScrollView
+              contentContainerStyle={{ gap: 14, paddingBottom: 24 }}
+              keyboardShouldPersistTaps="handled"
+              bottomOffset={24}>
               <Field label="Titre">
                 <TextInput style={inputStyle} value={planName} onChangeText={setPlanName} placeholder="Ex : Cure de fer" placeholderTextColor={Palette.textMuted} />
               </Field>
@@ -516,7 +524,7 @@ export default function SettingsScreen() {
                 <PillButton label="Annuler" variant="ghost" onPress={() => setShowPlanModal(false)} style={{ flex: 1 }} />
                 <PillButton label="Enregistrer" icon={Check} onPress={handleSavePlan} loading={saving} disabled={saving} style={{ flex: 1.4 }} />
               </View>
-            </ScrollView>
+            </KeyboardAwareScrollView>
           </View>
         </KeyboardAvoidingView>
       </Modal>
