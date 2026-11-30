@@ -8,10 +8,7 @@ export function DashboardSkeleton({ contentStyle }: { contentStyle: object }) {
     <View style={{ flex: 1 }}>
       <ScreenHeader title="Accueil" />
       <ScrollView contentContainerStyle={contentStyle} showsVerticalScrollIndicator={false} scrollEnabled={false}>
-        <View style={{ gap: 12 }}>
-          <Skeleton width={140} height={14} />
-          <SkeletonCard lines={1} />
-        </View>
+        <Skeleton width={140} height={14} />
         <View style={styles.bento}>
           {[0, 1].map((i) => (
             <Card key={i} style={styles.bentoCard}>

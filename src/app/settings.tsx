@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { SyncEvent, useInitialSyncing, useSyncStatus } from '../lib/syncEvent';
 import { SyncStatusPanel, syncSubtitle } from '../components/settings/SyncStatusPanel';
+import { MedicationCalendarSheet } from '../components/settings/MedicationCalendarSheet';
 import { Toast } from '../lib/toast';
 import { View, StyleSheet, Alert, TextInput, Pressable, Modal } from 'react-native';
 import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import {
   FileSpreadsheet,
   Share2,
@@ -25,7 +26,7 @@ import {
   X,
   Syringe,
   Droplet,
-  ChevronRight,
+  Settings,
 } from 'lucide-react-native';
 import { Calendar } from 'react-native-calendars';
 import { MedicationDefinition, TreatmentPlan, TreatmentType, LabMarkerDefinition } from '../types';
@@ -58,6 +59,7 @@ const MEDS_PREVIEW = 2;
 export default function SettingsScreen() {
   const syncStatus = useSyncStatus();
   const [medications, setMedications] = useState<MedicationDefinition[]>([]);
+  const [showCalendarSheet, setShowCalendarSheet] = useState(false);
   const [editingMedId, setEditingMedId] = useState<string | null>(null);
   const [editDosage, setEditDosage] = useState('');
   const [showAddMed, setShowAddMed] = useState(false);
@@ -299,6 +301,17 @@ export default function SettingsScreen() {
             iconColor={Palette.primary}
             title="Traitements par défaut"
             subtitle="Dosages et liste pré-cochée chaque jour"
+            right={
+              <Pressable
+                onPress={() => setShowCalendarSheet(true)}
+                disabled={initialSyncing}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Régler l'affichage des traitements dans le calendrier"
+                style={({ pressed }) => [styles.settingsBtn, (pressed || initialSyncing) && { opacity: 0.5 }]}>
+                <Settings size={18} color={Palette.text} />
+              </Pressable>
+            }
           />
           {initialSyncing && (
             <View style={{ gap: 8 }}>
@@ -313,14 +326,7 @@ export default function SettingsScreen() {
               return (
                 <View key={med.id} style={styles.medRow}>
                   <View style={{ flex: 1, gap: 4 }}>
-                    <Pressable
-                      onPress={() => router.push({ pathname: '/medication/[id]', params: { id: med.id } })}
-                      hitSlop={4}
-                      accessibilityLabel={`Détail de ${med.name}`}
-                      style={({ pressed }) => [styles.medName, pressed && { opacity: 0.6 }]}>
-                      <AppText variant="labelMd" style={{ flexShrink: 1 }}>{med.name}</AppText>
-                      <ChevronRight size={15} color={Palette.textMuted} />
-                    </Pressable>
+                    <AppText variant="labelMd">{med.name}</AppText>
                     {isEditing ? (
                       <View style={styles.editRow}>
                         <TextInput style={[inputStyle, styles.dosageInput]} value={editDosage} onChangeText={setEditDosage} placeholder="Dosage" placeholderTextColor={Palette.textMuted} autoFocus />
@@ -435,6 +441,13 @@ export default function SettingsScreen() {
           </Card>
         )}
       </KeyboardAwareScrollView>
+
+      <MedicationCalendarSheet
+        visible={showCalendarSheet}
+        onClose={() => setShowCalendarSheet(false)}
+        medications={medications}
+        onMedicationsChange={setMedications}
+      />
 
       {/* ── Modal Plan ── */}
       <Modal visible={showPlanModal} animationType="slide" transparent onRequestClose={() => setShowPlanModal(false)}>
@@ -598,7 +611,14 @@ const styles = StyleSheet.create({
   },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   flatChip: { backgroundColor: Palette.containerLow, shadowOpacity: 0, elevation: 0 },
-  medName: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
+  settingsBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Palette.containerLow,
+  },
   medRow: {
     flexDirection: 'row',
     alignItems: 'center',

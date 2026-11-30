@@ -1,7 +1,7 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, CalendarPlus, ClipboardList, Droplets, Pencil, ScanLine, Stethoscope, Trash2 } from 'lucide-react-native';
+import { CalendarPlus, Droplets, Pencil, ScanLine, Trash2 } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { Palette } from '../../constants/theme';
 import { markerName, realizedExamLabels } from '../../lib/analysisGroups';
 import { actionError } from '../../lib/errors';
@@ -9,7 +9,7 @@ import { SyncEvent } from '../../lib/syncEvent';
 import { Toast } from '../../lib/toast';
 import { StorageService } from '../../services/storageService';
 import { CheckupPanel, LabMarkerDefinition, Pathology } from '../../types';
-import { AppText, Card, IconCircle, PillButton, ScreenHeader, SkeletonCard } from '../ui';
+import { AppText, Card, PillButton, ScreenHeader, SkeletonCard } from '../ui';
 import { CheckupPanelSheet } from './CheckupPanelSheet';
 import { LaunchCheckupSheet } from './LaunchCheckupSheet';
 import { PathologySheet } from './PathologySheet';
@@ -20,8 +20,8 @@ export type AnalysisGroupKind = 'pathology' | 'panel';
 type Entry = { kind: 'pathology'; data: Pathology } | { kind: 'panel'; data: CheckupPanel };
 
 const CONFIG = {
-  pathology: { label: 'Pathologie', icon: Stethoscope, tab: 'pathologies', back: 'Retour aux traitements' },
-  panel: { label: 'Bilan', icon: ClipboardList, tab: 'panels', back: 'Retour aux bilans' },
+  pathology: { label: 'Pathologie', tab: 'pathologies', back: 'Retour aux traitements' },
+  panel: { label: 'Bilan', tab: 'panels', back: 'Retour aux bilans' },
 } as const;
 
 /** Page de consultation d'une pathologie ou d'un bilan, avec lancement des analyses en un clic. */
@@ -119,11 +119,8 @@ export function AnalysisGroupScreen({ kind }: { kind: AnalysisGroupKind }) {
       <ScreenHeader
         title={data?.title ?? config.label}
         eyebrow={config.label}
-        right={
-          <Pressable onPress={goBack} style={sharedStyles.roundBtn} hitSlop={6} accessibilityLabel={config.back}>
-            <ArrowLeft size={18} color={Palette.text} />
-          </Pressable>
-        }
+        onBack={goBack}
+        backLabel={config.back}
       />
       <ScrollView contentContainerStyle={sharedStyles.content} showsVerticalScrollIndicator={false}>
         {!loaded ? (
@@ -139,13 +136,6 @@ export function AnalysisGroupScreen({ kind }: { kind: AnalysisGroupKind }) {
           </Card>
         ) : (
           <>
-            <View style={sharedStyles.inlineLg}>
-              <IconCircle icon={config.icon} size={44} bg={Palette.limeSoft} color={Palette.primary} />
-              <AppText variant="headlineLg" style={{ flexShrink: 1 }}>
-                {data.title}
-              </AppText>
-            </View>
-
             {sections.map((s) => (
               <Card key={s.label} style={{ gap: 8 }}>
                 <AppText variant="labelMd">{s.label}</AppText>

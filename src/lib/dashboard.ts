@@ -20,28 +20,6 @@ const between = (logs: DailyLog[], from: string, to: string) => logs.filter((l) 
 const values = (logs: DailyLog[], pick: (l: DailyLog) => number | null | undefined) =>
   logs.map(pick).filter((v): v is number => v != null);
 
-/**
- * Vrai si la journée a été réellement notée. Un journal créé seulement pour déclarer la fin des
- * règles (bouton « Règles arrêtées » de l'accueil) ne compte pas.
- */
-export function isDayLogged(log: DailyLog | undefined): boolean {
-  if (!log) return false;
-  return !!(
-    log.anxietyScore != null ||
-    log.hairLossAmount != null ||
-    log.sleepHours != null ||
-    log.fatigueLevel != null ||
-    log.menstrualFlow != null ||
-    log.lumpInThroat ||
-    log.conflictWithHusband ||
-    log.haircutDone ||
-    log.hairWashDone ||
-    log.hennaDone ||
-    log.notes?.trim() ||
-    log.medications.length > 0
-  );
-}
-
 // ─── Chute de cheveux ───────────────────────────────────────────────────────
 
 export type HairLossSummary = {
@@ -132,6 +110,29 @@ export function sleepWeek(logs: DailyLog[], today: string): SleepWeek {
     diff === null ? null : Math.abs(diff) < SLEEP_STABLE_HOURS ? 'stable' : diff > 0 ? 'up' : 'down';
 
   return { nights, avgSleep, usualFatigue, sleepTrend };
+}
+
+// ─── Anxiété ────────────────────────────────────────────────────────────────
+
+/** Nombre de jours affichés dans le suivi de l'anxiété de l'accueil. */
+export const ANXIETY_DAYS = 14;
+
+export type AnxietyDay = { date: string; label: string; score: number | null };
+
+export type AnxietyTrend = {
+  /** Les `ANXIETY_DAYS` derniers jours, aujourd'hui compris (score noté dans le journal, 0 à 10). */
+  days: AnxietyDay[];
+  /** Score moyen sur les jours notés de la période. */
+  avg: number | null;
+};
+
+export function anxietyTrend(logs: DailyLog[], today: string, count = ANXIETY_DAYS): AnxietyTrend {
+  const byDate = new Map(logs.map((l) => [l.date, l]));
+  const days = Array.from({ length: count }, (_, i) => {
+    const date = shiftIso(today, i - (count - 1));
+    return { date, label: date.slice(8), score: byDate.get(date)?.anxietyScore ?? null };
+  });
+  return { days, avg: average(days.flatMap((d) => (d.score === null ? [] : [d.score]))) };
 }
 
 // ─── Rendez-vous planifiés ──────────────────────────────────────────────────

@@ -392,11 +392,6 @@ function AppRoot() {
         name="exam/[id]"
         options={{ href: null, headerShown: false }}
       />
-      {/* Route cachée : détail d'un traitement, ouverte depuis Paramètres */}
-      <Tabs.Screen
-        name="medication/[id]"
-        options={{ href: null, headerShown: false }}
-      />
       {/* Routes cachées : consultation d'une pathologie ou d'un bilan, ouvertes depuis Analyses */}
       <Tabs.Screen
         name="pathology/[id]"

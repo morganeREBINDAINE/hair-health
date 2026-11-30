@@ -98,13 +98,26 @@ export interface CalendarFilters {
   subFilters: Record<CalendarCategory, SubFilter[]>;
   /** Légende affichée quand la catégorie est choisie. */
   legend: Record<CalendarCategory, SubFilter[]>;
-  /** Traitements masqués du calendrier (clé `medKey`). */
-  hiddenMeds: Set<string>;
 }
 
-/** Sous-filtres de chaque catégorie ; ceux des traitements dépendent des réglages de chaque traitement. */
-export function buildCalendarFilters(medications: MedicationDefinition[]): CalendarFilters {
-  const hiddenMeds = new Set(medications.filter((m) => m.showInCalendar === false).map((m) => medKey(m.name)));
+/** Produits pris sans sous-filtre dédié (absents de la liste ou non affichés dans le calendrier). */
+export const OTHER_MED_KEY = 'med:other';
+const OTHER_MED_COLOR = '#8B8D98';
+
+/** Clé de sous-filtre d'un produit pris : la sienne s'il a une puce, sinon « Autre ». */
+export function medFilterKey(name: string, filters: CalendarFilters): string {
+  const key = medItemKey(name);
+  return filters.subFilters.meds.some((f) => f.key === key) ? key : OTHER_MED_KEY;
+}
+
+/**
+ * Sous-filtres de chaque catégorie. Traitements : une puce par traitement affiché dans le calendrier,
+ * plus « Autre » si l'historique contient des produits pris sans puce dédiée.
+ */
+export function buildCalendarFilters(
+  medications: MedicationDefinition[],
+  logs: Record<string, DailyLog> = {}
+): CalendarFilters {
   const meds = new Map<string, SubFilter>();
   [...medications]
     .filter((m) => m.showInCalendar !== false)
@@ -113,8 +126,12 @@ export function buildCalendarFilters(medications: MedicationDefinition[]): Calen
       const key = medItemKey(m.name);
       if (!meds.has(key)) meds.set(key, { key, label: m.name, color: SubItemColors[meds.size % SubItemColors.length] });
     });
+  const hasOther = Object.values(logs).some((l) =>
+    (l.medications ?? []).some((m) => m.taken && !meds.has(medItemKey(m.name)))
+  );
+  if (hasOther) meds.set(OTHER_MED_KEY, { key: OTHER_MED_KEY, label: 'Autre', color: OTHER_MED_COLOR });
   const subFilters = { ...STATIC_SUB_FILTERS, meds: [...meds.values()] };
-  return { subFilters, legend: { ...subFilters, cycle: CYCLE_LEGEND }, hiddenMeds };
+  return { subFilters, legend: { ...subFilters, cycle: CYCLE_LEGEND } };
 }
 
 /** Éléments présents un jour donné, dans l'ordre des catégories. Les règles prévues sont gérées à part. */
@@ -128,12 +145,14 @@ export function dayItems(log: DailyLog | undefined, hasBlood: boolean, filters: 
   if (log) {
     if (hasMenstrualData(log)) add('cycle', PERIOD_KEY);
 
+    // Une pastille par puce : les produits sans puce dédiée partagent celle de « Autre »
     const seenMeds = new Set<string>();
     for (const m of log.medications ?? []) {
-      const k = medKey(m.name);
-      if (!m.taken || filters.hiddenMeds.has(k) || seenMeds.has(k)) continue;
+      if (!m.taken) continue;
+      const k = medFilterKey(m.name, filters);
+      if (seenMeds.has(k)) continue;
       seenMeds.add(k);
-      add('meds', medItemKey(m.name));
+      add('meds', k);
     }
 
     // La chute de cheveux n'est pas une pastille : elle reste visible dans le détail du jour

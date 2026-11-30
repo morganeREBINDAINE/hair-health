@@ -68,3 +68,8 @@ export function weekStart(iso: string): string {
   const wd = weekdayIndex(iso);
   return shiftIso(iso, wd === 0 ? -6 : 1 - wd);
 }
+
+/** Années distinctes de dates ISO, la plus récente en premier. */
+export function yearsOf(dates: string[]): number[] {
+  return [...new Set(dates.map((d) => Number(d.slice(0, 4))))].sort((a, b) => b - a);
+}

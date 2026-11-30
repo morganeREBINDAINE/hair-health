@@ -215,7 +215,7 @@ export function IconCircle({
 
 // ─── Badges / puces de statut ───────────────────────────────────────────────
 
-export type BadgeTone = 'lime' | 'limeSoft' | 'coral' | 'coralSoft' | 'neutral' | 'light' | 'dark' | 'amber' | 'raspberry';
+export type BadgeTone = 'lime' | 'limeSoft' | 'coral' | 'coralSoft' | 'neutral' | 'light' | 'dark' | 'amber' | 'raspberry' | 'menstrual';
 
 const BADGE_TONES: Record<BadgeTone, { bg: string; fg: string }> = {
   lime: { bg: Palette.lime, fg: Palette.onLime },
@@ -227,6 +227,7 @@ const BADGE_TONES: Record<BadgeTone, { bg: string; fg: string }> = {
   dark: { bg: Palette.obsidian, fg: '#FFFFFF' },
   amber: { bg: Palette.amberSoft, fg: '#8A4B00' },
   raspberry: { bg: Palette.raspberrySoft, fg: Palette.raspberry },
+  menstrual: { bg: Palette.menstrual, fg: '#FFFFFF' },
 };
 
 export function Badge({

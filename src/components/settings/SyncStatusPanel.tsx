@@ -9,8 +9,8 @@ import { Toast } from '../../lib/toast';
 import { AppText, PillButton } from '../ui';
 
 const STATE_UI: Record<SyncState, { label: string; icon: LucideIcon; color: string; bg: string }> = {
-  synced: { label: 'Synchronisé', icon: CircleCheck, color: Palette.primary, bg: Palette.limeSoft },
-  syncing: { label: 'Synchronisation…', icon: RefreshCw, color: Palette.textVariant, bg: Palette.containerLow },
+  synced: { label: 'Synchronisé', icon: CircleCheck, color: Palette.onLime, bg: Palette.lime },
+  syncing: { label: 'Synchronisation…', icon: RefreshCw, color: Palette.textVariant, bg: Palette.container },
   failed: { label: 'Échec de la synchronisation', icon: CloudOff, color: Palette.coralDeep, bg: Palette.coralSoft },
   session_expired: { label: 'Reconnexion requise', icon: Lock, color: Palette.coralDeep, bg: Palette.coralSoft },
   never: { label: 'Jamais synchronisé', icon: CircleAlert, color: Palette.textVariant, bg: Palette.amberSoft },
@@ -21,21 +21,21 @@ export function syncSubtitle(state: SyncState): string {
   return STATE_UI[state].label;
 }
 
-function formatLastSync(iso: string | null): string {
-  if (!iso) return 'Jamais';
+/** « aujourd'hui à 20h34 », « hier à 9h05 » ou « le 3 nov. 2026 à 20h34 ». */
+function formatLastSync(iso: string): string {
   const date = new Date(iso);
-  const time = date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const time = `${date.getHours()}h${String(date.getMinutes()).padStart(2, '0')}`;
   const today = new Date();
   const yesterday = new Date();
   yesterday.setDate(today.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return `Aujourd'hui à ${time}`;
-  if (date.toDateString() === yesterday.toDateString()) return `Hier à ${time}`;
-  return `${date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })} à ${time}`;
+  if (date.toDateString() === today.toDateString()) return `aujourd'hui à ${time}`;
+  if (date.toDateString() === yesterday.toDateString()) return `hier à ${time}`;
+  return `le ${date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })} à ${time}`;
 }
 
 /**
- * État de la synchronisation avec le cloud : statut, date de la dernière synchro réussie,
- * cause du dernier échec, et action pour resynchroniser ou se reconnecter.
+ * État de la synchronisation avec le cloud (encart sombre) : statut — avec l'heure de la dernière
+ * synchro quand elle a réussi —, cause du dernier échec, et action pour resynchroniser ou se reconnecter.
  * Aucune file d'attente locale n'existe (cf. docs/STORAGE.md) : rien n'est jamais « en attente ».
  */
 export function SyncStatusPanel() {
@@ -43,6 +43,7 @@ export function SyncStatusPanel() {
   const [reconnecting, setReconnecting] = useState(false);
   const ui = STATE_UI[state];
   const Icon = ui.icon;
+  const statusLabel = state === 'synced' && lastSyncedAt ? `Dernière synchro ${formatLastSync(lastSyncedAt)}` : ui.label;
 
   const handleReconnect = async () => {
     setReconnecting(true);
@@ -59,35 +60,20 @@ export function SyncStatusPanel() {
 
   return (
     <View style={styles.panel}>
-      <AppText variant="labelMd" color={Palette.textVariant}>
+      <AppText variant="labelMd" color={Palette.obsidianMuted}>
         Synchronisation
       </AppText>
 
       <View style={[styles.status, { backgroundColor: ui.bg }]} accessibilityRole="summary">
         <Icon size={18} color={ui.color} />
         <AppText variant="labelMd" color={ui.color} style={{ flex: 1 }}>
-          {ui.label}
-        </AppText>
-      </View>
-
-      <View style={styles.row}>
-        <AppText variant="bodySm" color={Palette.textMuted}>
-          Dernière synchro réussie
-        </AppText>
-        <AppText variant="bodySm" color={Palette.text}>
-          {formatLastSync(lastSyncedAt)}
+          {statusLabel}
         </AppText>
       </View>
 
       {error && state !== 'syncing' && (
-        <AppText variant="bodySm" color={Palette.onCoral}>
+        <AppText variant="bodySm" color={Palette.coralContainer}>
           {SYNC_ERROR_MESSAGES[error]}
-        </AppText>
-      )}
-
-      {state === 'synced' && (
-        <AppText variant="bodySm" color={Palette.textMuted}>
-          Chaque modification est enregistrée directement dans le cloud : aucune donnée en attente.
         </AppText>
       )}
 
@@ -95,7 +81,7 @@ export function SyncStatusPanel() {
         <PillButton
           label="Se reconnecter"
           icon={LogIn}
-          variant="dark"
+          variant="lime"
           compact
           onPress={handleReconnect}
           loading={reconnecting}
@@ -117,7 +103,6 @@ export function SyncStatusPanel() {
 }
 
 const styles = StyleSheet.create({
-  panel: { gap: 10, backgroundColor: Palette.containerLow, borderRadius: Radius.lg, padding: 14 },
+  panel: { gap: 10, backgroundColor: Palette.obsidian, borderRadius: Radius.lg, padding: 14 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: Radius.full, paddingHorizontal: 14, paddingVertical: 10 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
 });

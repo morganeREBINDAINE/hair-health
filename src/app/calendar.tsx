@@ -37,6 +37,7 @@ import {
   UNWASHED_KEY,
   WASH_KEY,
   buildCalendarFilters,
+  medFilterKey,
   categoriesOf,
   dayDots,
   dayItems,
@@ -121,7 +122,7 @@ export default function CalendarScreen() {
   // Rafraîchi à la fin de chaque synchro cloud
   useEffect(() => SyncEvent.subscribe(() => loadData()), [loadData]);
 
-  const filters = useMemo(() => buildCalendarFilters(medications), [medications]);
+  const filters = useMemo(() => buildCalendarFilters(medications, logs), [medications, logs]);
   const subFilters = selection.category === 'all' ? [] : filters.subFilters[selection.category];
   // Ignore les sous-filtres disparus (ex. traitement masqué depuis sa page détail)
   const sel: FilterSelection = {
@@ -232,7 +233,7 @@ export default function CalendarScreen() {
       )}
       {sel.category === 'meds' && subFilters.length === 0 && (
         <AppText variant="bodySm" color={Palette.textMuted} style={{ paddingHorizontal: 4, paddingTop: 4 }}>
-          Aucun traitement affiché. Active-les depuis leur page détail dans Paramètres.
+          Aucun traitement affiché. Active-les depuis Paramètres › Traitements par défaut.
         </AppText>
       )}
     </View>
@@ -257,11 +258,11 @@ export default function CalendarScreen() {
 
   const goToEntry = () => router.push({ pathname: '/entry', params: { date: selectedDate } });
 
-  // Traitements pris et affichés, sans doublon de nom
+  // Traitements pris et affichés, sans doublon de nom (ceux sans puce dédiée relèvent de « Autre »)
   const takenMeds = (selectedLog?.medications ?? []).filter(
     (m, i, all) =>
       m.taken &&
-      shown('meds', medItemKey(m.name)) &&
+      shown('meds', medFilterKey(m.name, filters)) &&
       all.findIndex((x) => medItemKey(x.name) === medItemKey(m.name)) === i
   );
 
@@ -498,7 +499,7 @@ export default function CalendarScreen() {
               <View style={styles.wrap}>
                 {takenMeds.map((m) => (
                   <View key={m.name} style={styles.medTag}>
-                    <View style={[styles.legendDot, { backgroundColor: itemColor('meds', medItemKey(m.name)) }]} />
+                    <View style={[styles.legendDot, { backgroundColor: itemColor('meds', medFilterKey(m.name, filters)) }]} />
                     <AppText variant="bodySm" color={Palette.textVariant}>
                       {m.name}
                       {m.dosage ? ` · ${m.dosage}` : ''}

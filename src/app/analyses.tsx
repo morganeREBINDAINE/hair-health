@@ -24,10 +24,14 @@ import { AnalysisGroupList } from '../components/analyses/AnalysisGroupList';
 import { PathologySheet } from '../components/analyses/PathologySheet';
 import { CheckupPanelSheet } from '../components/analyses/CheckupPanelSheet';
 import { SearchField } from '../components/SearchField';
+import { YearChips } from '../components/analyses/YearChips';
+import { yearsOf } from '../lib/dates';
 
 type AnalysesTab = 'molecules' | 'tests' | 'exams' | 'pathologies' | 'panels';
 /** Onglets listant des fiches (pathologies, bilans) avec recherche. */
 type GroupTab = 'pathologies' | 'panels';
+/** Onglets avec champ de recherche fixe. */
+type SearchTab = 'molecules' | GroupTab;
 /** Vue des onglets Prises de sang et Examens : résultats enregistrés ou rendez-vous planifiés. */
 type SubView = 'done' | 'planned';
 
@@ -83,7 +87,9 @@ export default function AnalysesScreen() {
   const [checkups, setCheckups] = useState<PlannedCheckup[]>([]);
   const [pathologies, setPathologies] = useState<Pathology[]>([]);
   const [panels, setPanels] = useState<CheckupPanel[]>([]);
-  const [queries, setQueries] = useState<Record<GroupTab, string>>({ pathologies: '', panels: '' });
+  const [queries, setQueries] = useState<Record<SearchTab, string>>({ molecules: '', pathologies: '', panels: '' });
+  // Année filtrée des résultats réalisés (null = toutes)
+  const [years, setYears] = useState<Record<'tests' | 'exams', number | null>>({ tests: null, exams: null });
   const [cacheLoading, setCacheLoading] = useState(true);
   const loading = cacheLoading || initialSyncing;
 
@@ -190,6 +196,22 @@ export default function AnalysesScreen() {
   const view = subTab ? views[subTab] : null;
   const groupTab = activeTab === 'pathologies' || activeTab === 'panels' ? activeTab : null;
   const realizedExams = realizedExamLabels(exams);
+  const searchTab: SearchTab | null = activeTab === 'molecules' ? 'molecules' : groupTab;
+
+  // Filtre par année : une année disparue (dernier résultat supprimé) revient à « Toutes »
+  const testYears = yearsOf(labTests.map((t) => t.date));
+  const examYears = yearsOf(exams.map((e) => e.date));
+  const testYear = years.tests !== null && testYears.includes(years.tests) ? years.tests : null;
+  const examYear = years.exams !== null && examYears.includes(years.exams) ? years.exams : null;
+  const inYear = (date: string, year: number | null) => year === null || date.startsWith(String(year));
+  const shownTests = labTests.filter((t) => inYear(t.date, testYear));
+  const shownExams = exams.filter((e) => inYear(e.date, examYear));
+  const yearFilter =
+    subTab && view === 'done' && !loading
+      ? subTab === 'tests'
+        ? { years: testYears, value: testYear }
+        : { years: examYears, value: examYear }
+      : null;
 
   const pathologyItems = pathologies
     .filter((p) => matchesSearch(searchableTexts([p.title, ...p.cause, ...p.treatment], p, markers), queries.pathologies))
@@ -232,12 +254,19 @@ export default function AnalysesScreen() {
             onChange={(v) => setViews((prev) => ({ ...prev, [subTab]: v }))}
           />
         )}
-        {groupTab && (
+        {subTab && yearFilter && yearFilter.years.length > 0 && (
+          <YearChips
+            years={yearFilter.years}
+            value={yearFilter.value}
+            onChange={(y) => setYears((prev) => ({ ...prev, [subTab]: y }))}
+          />
+        )}
+        {searchTab && (
           <SearchField
-            key={groupTab}
-            value={queries[groupTab]}
-            onChange={(q) => setQueries((prev) => ({ ...prev, [groupTab]: q }))}
-            placeholder={GROUP_TAB[groupTab].search}
+            key={searchTab}
+            value={queries[searchTab]}
+            onChange={(q) => setQueries((prev) => ({ ...prev, [searchTab]: q }))}
+            placeholder={searchTab === 'molecules' ? 'Rechercher une molécule…' : GROUP_TAB[searchTab].search}
           />
         )}
       </View>
@@ -252,13 +281,13 @@ export default function AnalysesScreen() {
               <SkeletonCard lines={3} height={190} />
             </>
           ) : (
-            <MoleculesTab markers={markers} labTests={labTests} onMarkersChange={setMarkers} />
+            <MoleculesTab markers={markers} labTests={labTests} query={queries.molecules} onMarkersChange={setMarkers} />
           ))}
         {activeTab === 'tests' && view === 'done' && (
           <BloodTestsTab
             loading={loading}
             markers={markers}
-            labTests={labTests}
+            labTests={shownTests}
             onLabTestsChange={setLabTests}
             onEditTest={(t) => openBlood(t)}
           />
@@ -266,7 +295,7 @@ export default function AnalysesScreen() {
         {activeTab === 'exams' && view === 'done' && (
           <ExamsTab
             loading={loading}
-            exams={exams}
+            exams={shownExams}
             catalog={examCatalog}
             onExamsChange={setExams}
             onEditExam={(e) => openExam(e)}

@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { View, Pressable, TextInput, Alert, StyleSheet } from 'react-native';
+import { View, Pressable, Alert } from 'react-native';
 import { router } from 'expo-router';
-import { Eye, EyeOff, FlaskConical, Search, X } from 'lucide-react-native';
+import { Eye, EyeOff, FlaskConical } from 'lucide-react-native';
 import { LabMarkerDefinition, LabTest } from '../../types';
 import { StorageService } from '../../services/storageService';
-import { Palette, Radius } from '../../constants/theme';
+import { Palette } from '../../constants/theme';
 import { AppText, Card, IconCircle } from '../ui';
 import { frDateShort } from '../../lib/dates';
 import { Toast } from '../../lib/toast';
@@ -15,13 +15,15 @@ import { RangeTrack, sharedStyles } from './shared';
 export function MoleculesTab({
   markers,
   labTests,
+  query,
   onMarkersChange,
 }: {
   markers: LabMarkerDefinition[];
   labTests: LabTest[];
+  /** Recherche saisie dans le champ fixe de l'écran Analyses. */
+  query: string;
   onMarkersChange: (markers: LabMarkerDefinition[]) => void;
 }) {
-  const [query, setQuery] = useState('');
   const [showHidden, setShowHidden] = useState(false);
   const [busyMarkerId, setBusyMarkerId] = useState<string | null>(null);
 
@@ -65,24 +67,6 @@ export function MoleculesTab({
 
   return (
     <>
-      <View style={styles.search}>
-        <Search size={18} color={Palette.textMuted} />
-        <TextInput
-          style={styles.searchInput}
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Rechercher une molécule…"
-          placeholderTextColor={Palette.textMuted}
-          autoCorrect={false}
-          returnKeyType="search"
-        />
-        {query ? (
-          <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityLabel="Effacer la recherche">
-            <X size={18} color={Palette.textMuted} />
-          </Pressable>
-        ) : null}
-      </View>
-
       {visible.length === 0 && !showHiddenList && (
         <Card style={{ alignItems: 'center', gap: 10, paddingVertical: 28 }}>
           <IconCircle icon={FlaskConical} size={48} />
@@ -174,15 +158,3 @@ export function MoleculesTab({
   );
 }
 
-const styles = StyleSheet.create({
-  search: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    height: 52,
-    borderRadius: Radius.full,
-    backgroundColor: Palette.card,
-    paddingHorizontal: 18,
-  },
-  searchInput: { flex: 1, fontSize: 15, color: Palette.text, height: '100%' },
-});

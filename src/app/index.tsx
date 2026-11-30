@@ -12,12 +12,12 @@ import { KeyMetrics } from '../components/home/KeyMetrics';
 import { MarkersToCheckSection } from '../components/home/MarkersToCheckSection';
 import { PlannedSection } from '../components/home/PlannedSection';
 import { SleepCard } from '../components/home/SleepCard';
-import { TodayStatus } from '../components/home/TodayStatus';
-import { ScreenHeader } from '../components/ui';
+import { AnxietyCard } from '../components/home/AnxietyCard';
+import { AppText, ScreenHeader } from '../components/ui';
 import { DockClearance, MaxContentWidth, Palette, Spacing } from '../constants/theme';
 import { getCycleStatus, getPeriods, predictNextPeriod } from '../lib/cycle';
-import { findLastConflict, hairChartPoints, hairLossSummary, isDayLogged, markersToCheck, plannedAgenda, sleepWeek } from '../lib/dashboard';
-import { todayIso } from '../lib/dates';
+import { anxietyTrend, findLastConflict, hairChartPoints, hairLossSummary, markersToCheck, plannedAgenda, sleepWeek } from '../lib/dashboard';
+import { longDay, todayIso } from '../lib/dates';
 import { actionError } from '../lib/errors';
 import { computeRecheckReminders } from '../lib/labStatus';
 import { SyncEvent, useInitialSyncing } from '../lib/syncEvent';
@@ -126,13 +126,9 @@ export default function DashboardScreen() {
   };
 
   const today = todayIso();
-  const logsByDate = new Map(logs.map((l) => [l.date, l]));
-  const todayLog = logsByDate.get(today);
-
-  const logsRecord = Object.fromEntries(logsByDate);
+  const logsRecord = Object.fromEntries(logs.map((l) => [l.date, l]));
   const cycleStatus = getCycleStatus(logsRecord, today, { includeDate: true });
   const cyclePrediction = predictNextPeriod(getPeriods(logsRecord));
-
 
   return (
     <View style={styles.screen}>
@@ -143,7 +139,9 @@ export default function DashboardScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Palette.obsidian} />}>
         <SyncBanner />
 
-        <TodayStatus today={today} logged={isDayLogged(todayLog)} onOpenEntry={() => openEntry()} />
+        <AppText variant="labelMd" color={Palette.textVariant} accessibilityRole="header">
+          {longDay(today)}
+        </AppText>
 
         <KeyMetrics
           hairLoss={hairLossSummary(logs, today)}
@@ -160,6 +158,8 @@ export default function DashboardScreen() {
         />
 
         <HairLossCard points={hairChartPoints(logs)} />
+
+        <AnxietyCard trend={anxietyTrend(logs, today)} today={today} />
 
         <SleepCard sleep={sleepWeek(logs, today)} today={today} />
 
