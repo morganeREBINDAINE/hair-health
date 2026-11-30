@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import { View, StyleSheet, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { CircleCheck, TriangleAlert, ChartLine, BellRing, Settings2 } from 'lucide-react-native';
+import { CircleCheck, Droplet, TriangleAlert, ChartLine, BellRing, Settings2 } from 'lucide-react-native';
 import { LabMarkerDefinition, LabTest } from '../../types';
 import { StorageService } from '../../services/storageService';
 import { Palette, Spacing, DockClearance, Radius } from '../../constants/theme';
@@ -71,6 +71,7 @@ export default function MarkerDetailScreen() {
       <ScreenHeader
         title={marker?.name ?? 'Analyse'}
         eyebrow="Évolution"
+        icon={Droplet}
         onBack={goBack}
         backLabel="Retour aux analyses"
         right={

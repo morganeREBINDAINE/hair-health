@@ -51,6 +51,7 @@ export function ScreenHeader({
   right,
   onBack,
   backLabel = 'Retour',
+  icon,
 }: {
   title: string;
   eyebrow?: string;
@@ -58,6 +59,8 @@ export function ScreenHeader({
   /** Affiche une flèche retour à la place du logo. */
   onBack?: () => void;
   backLabel?: string;
+  /** Petite pastille verte avant le titre (ex. type d'élément affiché). */
+  icon?: LucideIcon;
 }) {
   const insets = useSafeAreaInsets();
   return (
@@ -77,6 +80,7 @@ export function ScreenHeader({
             <Image source={require('../../assets/images/logo.png')} style={{ width: 30, height: 30 }} contentFit="contain" />
           </View>
         )}
+        {icon && <IconCircle icon={icon} size={32} bg={Palette.limeSoft} color={Palette.primary} />}
         <View style={{ flexShrink: 1 }}>
           <AppText variant="labelSm" color={Palette.textMuted} style={styles.eyebrow}>
             {eyebrow}
