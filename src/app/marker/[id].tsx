@@ -90,24 +90,23 @@ export default function MarkerDetailScreen() {
           </Card>
         ) : (
           <>
-            <Segmented
-              options={[
-                { id: '6m', label: '6 mois' },
-                { id: '1y', label: '1 an' },
-                { id: '3y', label: '3 ans' },
-                { id: '5y', label: '5 ans' },
-                { id: 'all', label: 'Tout' },
-              ]}
-              value={period}
-              onChange={setPeriod}
-              style={{ alignSelf: 'flex-start' }}
-            />
-
             <Card style={{ gap: 12 }}>
               <View style={styles.rowBetween}>
                 <AppText variant="labelMd">Évolution ({marker.unit})</AppText>
                 <Badge label={`${inPeriod.length} mesure${inPeriod.length > 1 ? 's' : ''}`} tone="limeSoft" dot />
               </View>
+              <Segmented
+                options={[
+                  { id: '6m', label: '6 mois' },
+                  { id: '1y', label: '1 an' },
+                  { id: '3y', label: '3 ans' },
+                  { id: '5y', label: '5 ans' },
+                  { id: 'all', label: 'Tout' },
+                ]}
+                value={period}
+                onChange={setPeriod}
+                style={{ alignSelf: 'flex-start' }}
+              />
               {inPeriod.length === 0 ? (
                 <View style={{ alignItems: 'center', gap: 10, paddingVertical: 28 }}>
                   <IconCircle icon={ChartLine} size={48} />
