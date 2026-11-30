@@ -39,6 +39,8 @@ export interface DayItem {
    * affiché seulement quand sa catégorie est choisie.
    */
   passive?: boolean;
+  /** Produit rangé sous « Autre » (`key` vaut alors `OTHER_MED_KEY`) : sa clé `medItemKey`. */
+  subKey?: string;
 }
 
 export const PREDICTED_KEY = 'predicted';
@@ -98,11 +100,15 @@ export interface CalendarFilters {
   subFilters: Record<CalendarCategory, SubFilter[]>;
   /** Légende affichée quand la catégorie est choisie. */
   legend: Record<CalendarCategory, SubFilter[]>;
+  /** Produits rangés sous « Autre », triés par nom, chacun avec sa couleur (stable d'un mois à l'autre). */
+  others: SubFilter[];
 }
 
 /** Produits pris sans sous-filtre dédié (absents de la liste ou non affichés dans le calendrier). */
 export const OTHER_MED_KEY = 'med:other';
 const OTHER_MED_COLOR = '#8B8D98';
+/** Couleurs des produits de « Autre », distinctes de celles des traitements par défaut. */
+const OTHER_PRODUCT_COLORS = ['#D6409F', '#978365', '#00A2C7', '#AB4ABA', '#E54666', '#5B5BD6', '#46A758', '#F76B15'];
 
 /** Clé de sous-filtre d'un produit pris : la sienne s'il a une puce, sinon « Autre ». */
 export function medFilterKey(name: string, filters: CalendarFilters): string {
@@ -126,12 +132,30 @@ export function buildCalendarFilters(
       const key = medItemKey(m.name);
       if (!meds.has(key)) meds.set(key, { key, label: m.name, color: SubItemColors[meds.size % SubItemColors.length] });
     });
-  const hasOther = Object.values(logs).some((l) =>
-    (l.medications ?? []).some((m) => m.taken && !meds.has(medItemKey(m.name)))
-  );
-  if (hasOther) meds.set(OTHER_MED_KEY, { key: OTHER_MED_KEY, label: 'Autre', color: OTHER_MED_COLOR });
+  // Produits pris sans puce dédiée, libellés tels que saisis la première fois
+  const otherLabels = new Map<string, string>();
+  for (const l of Object.values(logs)) {
+    for (const m of l.medications ?? []) {
+      const key = medItemKey(m.name);
+      if (m.taken && !meds.has(key) && !otherLabels.has(key)) otherLabels.set(key, m.name.trim());
+    }
+  }
+  const others = [...otherLabels.entries()]
+    .sort((a, b) => a[1].localeCompare(b[1], 'fr', { sensitivity: 'base' }))
+    .map(([key, label], i) => ({ key, label, color: OTHER_PRODUCT_COLORS[i % OTHER_PRODUCT_COLORS.length] }));
+  if (others.length > 0) meds.set(OTHER_MED_KEY, { key: OTHER_MED_KEY, label: 'Autre', color: OTHER_MED_COLOR });
   const subFilters = { ...STATIC_SUB_FILTERS, meds: [...meds.values()] };
-  return { subFilters, legend: { ...subFilters, cycle: CYCLE_LEGEND } };
+  return { subFilters, legend: { ...subFilters, cycle: CYCLE_LEGEND }, others };
+}
+
+/** Produits de « Autre » pris au moins une fois dans le mois `YYYY-MM`. */
+export function otherMedsInMonth(logs: Record<string, DailyLog>, month: string, filters: CalendarFilters): SubFilter[] {
+  const taken = new Set<string>();
+  for (const [date, l] of Object.entries(logs)) {
+    if (!date.startsWith(month)) continue;
+    for (const m of l.medications ?? []) if (m.taken) taken.add(medItemKey(m.name));
+  }
+  return filters.others.filter((o) => taken.has(o.key));
 }
 
 /** Éléments présents un jour donné, dans l'ordre des catégories. Les règles prévues sont gérées à part. */
@@ -141,18 +165,20 @@ export function dayItems(log: DailyLog | undefined, hasBlood: boolean, filters: 
   const items: DayItem[] = [];
   const add = (category: CalendarCategory, key: string, passive?: boolean) =>
     items.push({ category, key, color: colorOf(category, key), ...(passive && { passive }) });
+  const otherColor = (key: string) => filters.others.find((o) => o.key === key)?.color ?? OTHER_MED_COLOR;
 
   if (log) {
     if (hasMenstrualData(log)) add('cycle', PERIOD_KEY);
 
-    // Une pastille par puce : les produits sans puce dédiée partagent celle de « Autre »
+    // Une pastille par produit ; ceux sans puce dédiée relèvent de « Autre » avec leur propre couleur
     const seenMeds = new Set<string>();
     for (const m of log.medications ?? []) {
-      if (!m.taken) continue;
+      const product = medItemKey(m.name);
+      if (!m.taken || seenMeds.has(product)) continue;
+      seenMeds.add(product);
       const k = medFilterKey(m.name, filters);
-      if (seenMeds.has(k)) continue;
-      seenMeds.add(k);
-      add('meds', k);
+      if (k === OTHER_MED_KEY) items.push({ category: 'meds', key: k, subKey: product, color: otherColor(product) });
+      else add('meds', k);
     }
 
     // La chute de cheveux n'est pas une pastille : elle reste visible dans le détail du jour
@@ -172,22 +198,28 @@ export function dayItems(log: DailyLog | undefined, hasBlood: boolean, filters: 
   return items;
 }
 
-/** Sélection courante : une catégorie et, à l'intérieur, zéro (= tous) ou plusieurs sous-filtres. */
+/**
+ * Sélection courante : une catégorie et, à l'intérieur, zéro (= tous) ou plusieurs sous-filtres.
+ * `otherKeys` : produits choisis dans la 3e rangée de « Autre » (vide ou absent = tous).
+ */
 export interface FilterSelection {
   category: CategoryFilter;
   subKeys: string[];
+  otherKeys?: string[];
 }
 
-export function isShown(sel: FilterSelection, category: CalendarCategory, key: string): boolean {
+export function isShown(sel: FilterSelection, category: CalendarCategory, key: string, subKey?: string): boolean {
   if (sel.category === 'all') return true;
   if (sel.category !== category) return false;
-  return sel.subKeys.length === 0 || sel.subKeys.includes(key);
+  if (sel.subKeys.length > 0 && !sel.subKeys.includes(key)) return false;
+  const otherKeys = sel.otherKeys ?? [];
+  return key !== OTHER_MED_KEY || !subKey || otherKeys.length === 0 || otherKeys.includes(subKey);
 }
 
 /** Vrai si l'élément est affiché pour la sélection (les éléments discrets sont ignorés en vue « Tout »). */
 export function isItemShown(sel: FilterSelection, item: DayItem): boolean {
   if (item.passive && sel.category === 'all') return false;
-  return isShown(sel, item.category, item.key);
+  return isShown(sel, item.category, item.key, item.subKey);
 }
 
 /** Catégories distinctes présentes (hors éléments discrets), dans l'ordre d'affichage. */
@@ -201,7 +233,7 @@ export function categoriesOf(items: DayItem[]): CalendarCategory[] {
  */
 export function dayDots(items: DayItem[], sel: FilterSelection): { key: string; color: string }[] {
   if (sel.category === 'all') return categoriesOf(items).map((c) => ({ key: c, color: CategoryColors[c] }));
-  return items.filter((i) => isItemShown(sel, i)).map((i) => ({ key: i.key, color: i.color }));
+  return items.filter((i) => isItemShown(sel, i)).map((i) => ({ key: i.subKey ?? i.key, color: i.color }));
 }
 
 /** Dernier jour de lavage strictement avant `iso`, null si aucun. */

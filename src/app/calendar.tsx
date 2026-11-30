@@ -37,7 +37,8 @@ import {
   UNWASHED_KEY,
   WASH_KEY,
   buildCalendarFilters,
-  medFilterKey,
+  otherMedsInMonth,
+  OTHER_MED_KEY,
   categoriesOf,
   dayDots,
   dayItems,
@@ -124,11 +125,20 @@ export default function CalendarScreen() {
 
   const filters = useMemo(() => buildCalendarFilters(medications, logs), [medications, logs]);
   const subFilters = selection.category === 'all' ? [] : filters.subFilters[selection.category];
-  // Ignore les sous-filtres disparus (ex. traitement masqué depuis sa page détail)
+  // Produits de « Autre » pris dans le mois du jour sélectionné : 3e rangée de filtres
+  const month = selectedDate.slice(0, 7);
+  const monthOthers = useMemo(() => otherMedsInMonth(logs, month, filters), [logs, month, filters]);
+  // Ignore les sous-filtres disparus (ex. traitement masqué) et les produits absents du mois affiché
+  const subKeys = selection.subKeys.filter((k) => subFilters.some((f) => f.key === k));
   const sel: FilterSelection = {
     category: selection.category,
-    subKeys: selection.subKeys.filter((k) => subFilters.some((f) => f.key === k)),
+    subKeys,
+    otherKeys: subKeys.includes(OTHER_MED_KEY)
+      ? (selection.otherKeys ?? []).filter((k) => monthOthers.some((o) => o.key === k))
+      : [],
   };
+  const otherKeys = sel.otherKeys ?? [];
+  const showOtherRow = sel.category === 'meds' && subKeys.includes(OTHER_MED_KEY) && monthOthers.length > 0;
 
   const bloodByDate = new Map(labTests.map((t) => [t.date, t]));
   const selectedLog = logs[selectedDate];
@@ -136,10 +146,11 @@ export default function CalendarScreen() {
   const selectedItems = dayItems(selectedLog, !!selectedBlood, filters);
   const selectedCatCount = categoriesOf(selectedItems).length;
   const shownItems = selectedItems.filter((i) => isItemShown(sel, i));
+  // Un produit de « Autre » est repéré par sa propre clé (`subKey`), pas par celle de « Autre »
   const shown = (category: CalendarCategory, key?: string) =>
-    shownItems.some((i) => i.category === category && (key === undefined || i.key === key));
+    shownItems.some((i) => i.category === category && (key === undefined || (i.subKey ?? i.key) === key));
   const itemColor = (category: CalendarCategory, key: string) =>
-    selectedItems.find((i) => i.category === category && i.key === key)?.color ?? CategoryColors[category];
+    selectedItems.find((i) => i.category === category && (i.subKey ?? i.key) === key)?.color ?? CategoryColors[category];
 
   const selectCategory = (category: CategoryFilter) => setSelection({ category, subKeys: [] });
   const toggleSubFilter = (key: string) =>
@@ -147,6 +158,11 @@ export default function CalendarScreen() {
       ...s,
       subKeys: s.subKeys.includes(key) ? s.subKeys.filter((k) => k !== key) : [...s.subKeys, key],
     }));
+  const toggleOther = (key: string) =>
+    setSelection((s) => {
+      const current = s.otherKeys ?? [];
+      return { ...s, otherKeys: current.includes(key) ? current.filter((k) => k !== key) : [...current, key] };
+    });
 
   // Bandeau défilant : 2 ans avant aujourd'hui → 1 an après (élargi si le jour sélectionné en sort)
   const stripStart = useMemo(() => {
@@ -231,6 +247,26 @@ export default function CalendarScreen() {
           ))}
         </ScrollView>
       )}
+      {showOtherRow && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.chipsScroll}>
+          <Chip
+            label="Tous"
+            selected={otherKeys.length === 0}
+            onPress={() => setSelection((s) => ({ ...s, otherKeys: [] }))}
+            style={styles.subChip}
+          />
+          {monthOthers.map((o) => (
+            <Chip
+              key={o.key}
+              label={o.label}
+              dotColor={o.color}
+              selected={otherKeys.includes(o.key)}
+              onPress={() => toggleOther(o.key)}
+              style={styles.subChip}
+            />
+          ))}
+        </ScrollView>
+      )}
       {sel.category === 'meds' && subFilters.length === 0 && (
         <AppText variant="bodySm" color={Palette.textMuted} style={{ paddingHorizontal: 4, paddingTop: 4 }}>
           Aucun traitement affiché. Active-les depuis Paramètres › Traitements par défaut.
@@ -239,11 +275,21 @@ export default function CalendarScreen() {
     </View>
   );
 
-  const legendItems = sel.category === 'all' ? CATEGORY_LEGEND : filters.legend[sel.category];
+  // Traitements : « Autre » est détaillé en légende par les produits du mois, chacun avec sa couleur
+  const otherLegendKeys = new Set(monthOthers.map((o) => o.key));
+  const legendItems =
+    sel.category === 'all'
+      ? CATEGORY_LEGEND
+      : sel.category === 'meds'
+        ? filters.legend.meds.flatMap((item) => (item.key === OTHER_MED_KEY && monthOthers.length > 0 ? monthOthers : [item]))
+        : filters.legend[sel.category];
   const colorLegend = legendItems.length > 0 && (
     <View style={styles.legendRow}>
       {legendItems.map((item) => {
-        const dimmed = sel.subKeys.length > 0 && !sel.subKeys.includes(item.key);
+        const isOther = otherLegendKeys.has(item.key) && sel.category === 'meds';
+        const dimmed = isOther
+          ? (sel.subKeys.length > 0 && !sel.subKeys.includes(OTHER_MED_KEY)) || (otherKeys.length > 0 && !otherKeys.includes(item.key))
+          : sel.subKeys.length > 0 && !sel.subKeys.includes(item.key);
         return (
           <View key={item.key} style={[styles.legendItem, dimmed && { opacity: 0.35 }]}>
             <View style={item.swatch === 'band' ? styles.legendBand : [styles.legendDot, { backgroundColor: item.color }]} />
@@ -262,7 +308,7 @@ export default function CalendarScreen() {
   const takenMeds = (selectedLog?.medications ?? []).filter(
     (m, i, all) =>
       m.taken &&
-      shown('meds', medFilterKey(m.name, filters)) &&
+      shown('meds', medItemKey(m.name)) &&
       all.findIndex((x) => medItemKey(x.name) === medItemKey(m.name)) === i
   );
 
@@ -499,7 +545,7 @@ export default function CalendarScreen() {
               <View style={styles.wrap}>
                 {takenMeds.map((m) => (
                   <View key={m.name} style={styles.medTag}>
-                    <View style={[styles.legendDot, { backgroundColor: itemColor('meds', medFilterKey(m.name, filters)) }]} />
+                    <View style={[styles.legendDot, { backgroundColor: itemColor('meds', medItemKey(m.name)) }]} />
                     <AppText variant="bodySm" color={Palette.textVariant}>
                       {m.name}
                       {m.dosage ? ` · ${m.dosage}` : ''}
