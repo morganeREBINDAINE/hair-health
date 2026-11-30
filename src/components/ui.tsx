@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { ChevronDown, ChevronUp, type LucideIcon } from 'lucide-react-native';
+import { ArrowLeft, ChevronDown, ChevronUp, type LucideIcon } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -49,23 +49,41 @@ export function ScreenHeader({
   title,
   eyebrow = 'Santé Hijra',
   right,
+  onBack,
+  backLabel = 'Retour',
 }: {
   title: string;
   eyebrow?: string;
   right?: React.ReactNode;
+  /** Affiche une flèche retour à la place du logo. */
+  onBack?: () => void;
+  backLabel?: string;
 }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-      <View style={styles.headerLeft}>
-        <View style={styles.headerLogo}>
-          <Image source={require('../../assets/images/logo.png')} style={{ width: 30, height: 30 }} contentFit="contain" />
-        </View>
-        <View>
+      <View style={[styles.headerLeft, { flexShrink: 1 }]}>
+        {onBack ? (
+          <Pressable
+            onPress={onBack}
+            style={styles.headerLogo}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={backLabel}>
+            <ArrowLeft size={20} color={Palette.text} />
+          </Pressable>
+        ) : (
+          <View style={styles.headerLogo}>
+            <Image source={require('../../assets/images/logo.png')} style={{ width: 30, height: 30 }} contentFit="contain" />
+          </View>
+        )}
+        <View style={{ flexShrink: 1 }}>
           <AppText variant="labelSm" color={Palette.textMuted} style={styles.eyebrow}>
             {eyebrow}
           </AppText>
-          <AppText variant="headlineSm">{title}</AppText>
+          <AppText variant="headlineSm" numberOfLines={1}>
+            {title}
+          </AppText>
         </View>
       </View>
       {right}

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { TextInput, View } from 'react-native';
 import { Palette } from '../../constants/theme';
 import { actionError } from '../../lib/errors';
-import { normalizeSearch } from '../../lib/labStatus';
+import { validateMarkerFields } from '../../lib/markerValidation';
 import { Toast } from '../../lib/toast';
 import { StorageService } from '../../services/storageService';
 import { LabMarkerDefinition } from '../../types';
@@ -41,17 +41,10 @@ export function MarkerForm({
 
   const handleSave = async () => {
     if (saving) return;
-    const next: Record<string, string> = {};
-    const minVal = parseFloat(min.replace(',', '.'));
-    const maxVal = parseFloat(max.replace(',', '.'));
+    const { errors: fieldErrors, min: minVal, max: maxVal } = validateMarkerFields({ name, min, max, unit }, markers);
+    const next: Record<string, string> = { ...fieldErrors };
     const code = markerCodeFromName(name);
-    if (!name.trim()) next.name = 'Nom requis.';
-    else if (markers.some((m) => m.code === code || normalizeSearch(m.name) === normalizeSearch(name)))
-      next.name = 'Cette molécule existe déjà.';
-    if (!min.trim() || isNaN(minVal)) next.min = 'Nombre requis.';
-    if (!max.trim() || isNaN(maxVal)) next.max = 'Nombre requis.';
-    if (!next.min && !next.max && minVal > maxVal) next.max = 'Doit être ≥ au min.';
-    if (!unit.trim()) next.unit = 'Unité requise.';
+    if (!next.name && markers.some((m) => m.code === code)) next.name = 'Cette molécule existe déjà.';
     setErrors(next);
     if (Object.keys(next).length) return;
 

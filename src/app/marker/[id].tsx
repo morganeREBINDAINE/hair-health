@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import { View, StyleSheet, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, CircleCheck, Droplet, TriangleAlert, ChartLine, BellRing, Pencil, Settings2 } from 'lucide-react-native';
+import { CircleCheck, TriangleAlert, ChartLine, BellRing, Settings2 } from 'lucide-react-native';
 import { LabMarkerDefinition, LabTest } from '../../types';
 import { StorageService } from '../../services/storageService';
 import { Palette, Spacing, DockClearance, Radius } from '../../constants/theme';
@@ -12,7 +12,6 @@ import { Toast } from '../../lib/toast';
 import { computeRecheckReminders } from '../../lib/labStatus';
 import { CheckupAlerts } from '../../components/analyses/CheckupAlerts';
 import { MarkerSettingsSheet } from '../../components/analyses/MarkerSettingsSheet';
-import { MarkerRenameSheet } from '../../components/analyses/MarkerRenameSheet';
 import { markerChartSeries } from '../../lib/markerChart';
 
 type Period = '6m' | '1y' | '3y' | '5y' | 'all';
@@ -33,7 +32,6 @@ export default function MarkerDetailScreen() {
   const [labTests, setLabTests] = useState<LabTest[]>([]);
   // Fiche « Réglages » ; la valeur sert de key pour repartir de l'état enregistré
   const [settingsSession, setSettingsSession] = useState<number | null>(null);
-  const [renameSession, setRenameSession] = useState<number | null>(null);
   const marker = markers.find((m) => m.id === id) ?? null;
 
   useFocusEffect(
@@ -67,24 +65,20 @@ export default function MarkerDetailScreen() {
 
   const reminder = marker?.recheckMonths ? computeRecheckReminders(labTests, [marker], todayIso())[0] : null;
   const openSettings = () => setSettingsSession((n) => (n ?? 0) + 1);
-  const openRename = () => setRenameSession((n) => (n ?? 0) + 1);
 
   return (
     <View style={styles.screen}>
       <ScreenHeader
         title={marker?.name ?? 'Analyse'}
         eyebrow="Évolution"
+        onBack={goBack}
+        backLabel="Retour aux analyses"
         right={
-          <View style={styles.inline}>
-            {marker && (
-              <Pressable onPress={openSettings} style={styles.backBtn} hitSlop={6} accessibilityLabel="Réglages de la molécule">
-                <Settings2 size={18} color={Palette.text} />
-              </Pressable>
-            )}
-            <Pressable onPress={goBack} style={styles.backBtn} hitSlop={6} accessibilityLabel="Retour aux analyses">
-              <ArrowLeft size={18} color={Palette.text} />
+          marker && (
+            <Pressable onPress={openSettings} style={styles.iconBtn} hitSlop={6} accessibilityLabel="Réglages de la molécule">
+              <Settings2 size={18} color={Palette.text} />
             </Pressable>
-          </View>
+          )
         }
       />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -96,47 +90,6 @@ export default function MarkerDetailScreen() {
           </Card>
         ) : (
           <>
-            <View style={styles.inlineLg}>
-              <IconCircle icon={Droplet} size={44} bg={Palette.limeSoft} color={Palette.primary} />
-              <View style={{ flexShrink: 1 }}>
-                <Pressable
-                  onPress={openRename}
-                  hitSlop={6}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Renommer ${marker.name}`}
-                  style={styles.nameRow}>
-                  <AppText variant="headlineLg" style={{ flexShrink: 1 }}>
-                    {marker.name}
-                  </AppText>
-                  <Pencil size={16} color={Palette.textMuted} />
-                </Pressable>
-                <AppText variant="bodySm" color={Palette.textMuted}>
-                  Cible fonctionnelle : {marker.minFunctional} – {marker.maxFunctional} {marker.unit}
-                </AppText>
-              </View>
-            </View>
-
-            <Card style={{ gap: 10 }} onPress={openSettings} accessibilityHint="Ouvre les réglages de la molécule">
-              <View style={styles.inline}>
-                <BellRing size={18} color={Palette.primary} />
-                <AppText variant="labelMd" style={{ flexShrink: 1 }}>
-                  {marker.recheckMonths
-                    ? `Contrôle tous les ${marker.recheckMonths === 12 ? 'ans' : '6 mois'} si dans la norme`
-                    : 'Aucun rappel de contrôle'}
-                </AppText>
-              </View>
-              {reminder && (
-                <AppText variant="labelMd" color={reminder.due ? Palette.coralDeep : Palette.text}>
-                  {!reminder.dueDate
-                    ? 'Aucune valeur : contrôle à faire'
-                    : reminder.due
-                    ? `Contrôle à faire depuis le ${frDate(reminder.dueDate)}`
-                    : `Prochain contrôle le ${frDate(reminder.dueDate)}`}
-                </AppText>
-              )}
-              <CheckupAlerts alerts={marker.alerts ?? []} />
-            </Card>
-
             <Segmented
               options={[
                 { id: '6m', label: '6 mois' },
@@ -226,6 +179,27 @@ export default function MarkerDetailScreen() {
                 })}
               </Card>
             )}
+
+            <Card style={{ gap: 10 }} onPress={openSettings} accessibilityHint="Ouvre les réglages de la molécule">
+              <View style={styles.inline}>
+                <BellRing size={18} color={Palette.primary} />
+                <AppText variant="labelMd" style={{ flexShrink: 1 }}>
+                  {marker.recheckMonths
+                    ? `Contrôle tous les ${marker.recheckMonths === 12 ? 'ans' : '6 mois'} si dans la norme`
+                    : 'Aucun rappel de contrôle'}
+                </AppText>
+              </View>
+              {reminder && (
+                <AppText variant="labelMd" color={reminder.due ? Palette.coralDeep : Palette.text}>
+                  {!reminder.dueDate
+                    ? 'Aucune valeur : contrôle à faire'
+                    : reminder.due
+                    ? `Contrôle à faire depuis le ${frDate(reminder.dueDate)}`
+                    : `Prochain contrôle le ${frDate(reminder.dueDate)}`}
+                </AppText>
+              )}
+              <CheckupAlerts alerts={marker.alerts ?? []} />
+            </Card>
           </>
         )}
       </ScrollView>
@@ -235,17 +209,6 @@ export default function MarkerDetailScreen() {
           key={settingsSession}
           visible
           onClose={() => setSettingsSession(null)}
-          marker={marker}
-          markers={markers}
-          onMarkersChange={setMarkers}
-        />
-      )}
-
-      {marker && renameSession !== null && (
-        <MarkerRenameSheet
-          key={renameSession}
-          visible
-          onClose={() => setRenameSession(null)}
           marker={marker}
           markers={markers}
           onMarkersChange={setMarkers}
@@ -267,9 +230,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  inlineLg: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1 },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   legendDashed: { width: 22, height: 0, borderTopWidth: 2, borderColor: Palette.primary, borderStyle: 'dashed' },
   legendBand: {
     width: 22,
@@ -280,7 +241,7 @@ const styles = StyleSheet.create({
     borderColor: Palette.limeDim,
     borderStyle: 'dashed',
   },
-  backBtn: {
+  iconBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
