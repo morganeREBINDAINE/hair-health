@@ -263,7 +263,7 @@ function AppRoot() {
       }
 
       if (event === 'SIGNED_OUT') {
-        SyncEvent.setSyncFailed(false);
+        SyncEvent.reset();
         StorageService.clearCache().catch(console.warn);
       }
 

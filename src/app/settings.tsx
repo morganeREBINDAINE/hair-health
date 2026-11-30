@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { SyncEvent, useInitialSyncing } from '../lib/syncEvent';
+import { SyncEvent, useInitialSyncing, useSyncStatus } from '../lib/syncEvent';
+import { SyncStatusPanel, syncSubtitle } from '../components/settings/SyncStatusPanel';
 import { Toast } from '../lib/toast';
 import { View, StyleSheet, Alert, TextInput, Pressable, Modal } from 'react-native';
 import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -55,6 +56,7 @@ type DatePreset = '7d' | '30d' | '90d' | 'all';
 const MEDS_PREVIEW = 2;
 
 export default function SettingsScreen() {
+  const syncStatus = useSyncStatus();
   const [medications, setMedications] = useState<MedicationDefinition[]>([]);
   const [editingMedId, setEditingMedId] = useState<string | null>(null);
   const [editDosage, setEditDosage] = useState('');
@@ -423,11 +425,12 @@ export default function SettingsScreen() {
         {/* ── Compte ── */}
         {user && (
           <Card style={{ gap: 14 }}>
-            <SectionHeader icon={User} iconBg={Palette.containerLow} iconColor={Palette.textVariant} title="Mon compte" subtitle="Synchronisation automatique" />
+            <SectionHeader icon={User} iconBg={Palette.containerLow} iconColor={Palette.textVariant} title="Mon compte" subtitle={syncSubtitle(syncStatus.state)} />
             <View style={styles.userPill}>
               <CircleCheck size={16} color={Palette.primary} />
               <AppText variant="bodyMd" color={Palette.text} numberOfLines={1} style={{ flex: 1 }}>{user.email}</AppText>
             </View>
+            <SyncStatusPanel />
             <PillButton label="Se déconnecter" icon={LogOut} variant="coral" compact onPress={handleLogout} />
           </Card>
         )}
