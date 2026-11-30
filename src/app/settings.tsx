@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { SyncEvent, useInitialSyncing, useSyncStatus } from '../lib/syncEvent';
-import { SyncStatusPanel, syncSubtitle } from '../components/settings/SyncStatusPanel';
+import { SyncEvent, useInitialSyncing } from '../lib/syncEvent';
+import { SyncStatusPanel } from '../components/settings/SyncStatusPanel';
 import { MedicationCalendarSheet } from '../components/settings/MedicationCalendarSheet';
 import { Toast } from '../lib/toast';
 import { View, StyleSheet, Alert, TextInput, Pressable, Modal } from 'react-native';
@@ -9,7 +9,6 @@ import { useFocusEffect } from 'expo-router';
 import {
   FileSpreadsheet,
   Share2,
-  CircleCheck,
   LogOut,
   Sparkles,
   Pill,
@@ -57,7 +56,6 @@ type DatePreset = '7d' | '30d' | '90d' | 'all';
 const MEDS_PREVIEW = 2;
 
 export default function SettingsScreen() {
-  const syncStatus = useSyncStatus();
   const [medications, setMedications] = useState<MedicationDefinition[]>([]);
   const [showCalendarSheet, setShowCalendarSheet] = useState(false);
   const [editingMedId, setEditingMedId] = useState<string | null>(null);
@@ -431,11 +429,7 @@ export default function SettingsScreen() {
         {/* ── Compte ── */}
         {user && (
           <Card style={{ gap: 14 }}>
-            <SectionHeader icon={User} iconBg={Palette.containerLow} iconColor={Palette.textVariant} title="Mon compte" subtitle={syncSubtitle(syncStatus.state)} />
-            <View style={styles.userPill}>
-              <CircleCheck size={16} color={Palette.primary} />
-              <AppText variant="bodyMd" color={Palette.text} numberOfLines={1} style={{ flex: 1 }}>{user.email}</AppText>
-            </View>
+            <SectionHeader icon={User} iconBg={Palette.containerLow} iconColor={Palette.textVariant} title="Mon compte" subtitle={user.email} />
             <SyncStatusPanel />
             <PillButton label="Se déconnecter" icon={LogOut} variant="coral" compact onPress={handleLogout} />
           </Card>
@@ -651,15 +645,6 @@ const styles = StyleSheet.create({
   addMed: { gap: 10, backgroundColor: Palette.containerLow, borderRadius: Radius.lg, padding: 14 },
   inputOnLow: { backgroundColor: Palette.card },
   addMedActions: { flexDirection: 'row', gap: 8 },
-  userPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: Palette.containerLow,
-    borderRadius: Radius.full,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
   planRow: {
     flexDirection: 'row',
     alignItems: 'center',

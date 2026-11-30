@@ -16,11 +16,6 @@ const STATE_UI: Record<SyncState, { label: string; icon: LucideIcon; color: stri
   never: { label: 'Jamais synchronisé', icon: CircleAlert, color: Palette.textVariant, bg: Palette.amberSoft },
 };
 
-/** Libellé court de la sous-ligne de la carte « Mon compte ». */
-export function syncSubtitle(state: SyncState): string {
-  return STATE_UI[state].label;
-}
-
 /** « aujourd'hui à 20h34 », « hier à 9h05 » ou « le 3 nov. 2026 à 20h34 ». */
 function formatLastSync(iso: string): string {
   const date = new Date(iso);
@@ -87,9 +82,10 @@ export function SyncStatusPanel() {
           loading={reconnecting}
           disabled={reconnecting}
         />
-      ) : (
+      ) : state !== 'synced' && (
+        // Tout est déjà à jour : pas de bouton (aucune écriture locale n'attend d'envoi, cf. docs/STORAGE.md)
         <PillButton
-          label="Resynchroniser"
+          label="Synchroniser"
           icon={RefreshCw}
           variant="ghost"
           compact
