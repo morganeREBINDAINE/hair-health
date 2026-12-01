@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, TextInput, Alert, StyleSheet, Pressable } from 'react-native';
 import * as Crypto from 'expo-crypto';
+import { DOT_DECIMAL_ERROR, formatDecimal, parseDecimal, toCommaInput } from '../../lib/numbers';
 import { Check, Syringe, X } from 'lucide-react-native';
 import { LabMarkerDefinition, LabTest, PlannedCheckup } from '../../types';
 import { StorageService } from '../../services/storageService';
@@ -41,7 +42,7 @@ export function BloodTestSheet({
   const [date, setDate] = useState(editing?.date ?? (fromPlan && fromPlan.date <= today ? fromPlan.date : today));
   const [notes, setNotes] = useState(editing?.notes ?? fromPlan?.note ?? '');
   const [values, setValues] = useState<Record<string, string>>(
-    editing ? Object.fromEntries(Object.entries(editing.values).map(([id, v]) => [id, String(v)])) : {},
+    editing ? Object.fromEntries(Object.entries(editing.values).map(([id, v]) => [id, formatDecimal(v)])) : {},
   );
   // Molécules affichées dans le formulaire, dans l'ordre d'ajout :
   // celles déjà mesurées (modification) ou prévues (planification), puis celles ajoutées par recherche
@@ -75,14 +76,17 @@ export function BloodTestSheet({
       });
     }
     const invalid: string[] = [];
+    let dotUsed = false;
     Object.entries(values).forEach(([markerId, raw]) => {
       if (raw.trim() === '' || !selectedIds.includes(markerId)) return;
-      const parsed = parseFloat(raw.replace(',', '.'));
-      if (isNaN(parsed)) invalid.push(markerMap.get(markerId)?.name ?? markerId);
-      else numeric[markerId] = parsed;
+      const { value, error } = parseDecimal(raw);
+      if (value === null) {
+        invalid.push(markerMap.get(markerId)?.name ?? markerId);
+        if (error === DOT_DECIMAL_ERROR) dotUsed = true;
+      } else numeric[markerId] = value;
     });
     if (invalid.length) {
-      setFormError(`Valeur non numérique : ${invalid.join(', ')}.`);
+      setFormError(`${dotUsed ? DOT_DECIMAL_ERROR : 'Valeur non numérique.'} À corriger : ${invalid.join(', ')}.`);
       return;
     }
     if (Object.keys(numeric).length === 0) {
@@ -147,18 +151,18 @@ export function BloodTestSheet({
               <View style={{ flex: 1 }}>
                 <AppText variant="labelMd">{m.name}</AppText>
                 <AppText variant="bodySm" color={Palette.textMuted}>
-                  Cible {m.minFunctional}–{m.maxFunctional} {m.unit}
+                  Cible {formatDecimal(m.minFunctional)}–{formatDecimal(m.maxFunctional)} {m.unit}
                 </AppText>
               </View>
               <TextInput
                 style={styles.valueInput}
-                keyboardType="numeric"
+                keyboardType="decimal-pad"
                 placeholder={m.unit}
                 placeholderTextColor={Palette.textMuted}
                 value={values[m.id] || ''}
                 onChangeText={(val) => {
                   setFormError(null);
-                  setValues((prev) => ({ ...prev, [m.id]: val }));
+                  setValues((prev) => ({ ...prev, [m.id]: toCommaInput(val) }));
                 }}
               />
               <Pressable

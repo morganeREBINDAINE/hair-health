@@ -28,6 +28,7 @@ import { DailyLog, LabTest, MedicationDefinition } from '../types';
 import { AppText, Badge, Card, Chip, IconCircle, PillButton, ScreenHeader, SkeletonCard } from '../components/ui';
 import { SyncEvent, useInitialSyncing } from '../lib/syncEvent';
 import { Toast } from '../lib/toast';
+import { formatDecimal } from '../lib/numbers';
 import { todayIso, shiftIso, dayShort, dayNum, monthTitle, longDay, frDate, daysBetween } from '../lib/dates';
 import { flowLabel, getPeriods, hasMenstrualData, predictNextPeriod } from '../lib/cycle';
 import {
@@ -698,12 +699,12 @@ export default function CalendarScreen() {
               color={CategoryColors.sleep}
               title="Sommeil"
               subtitle={[
-                selectedLog.sleepHours != null && `${selectedLog.sleepHours} h de sommeil`,
+                selectedLog.sleepHours != null && `${formatDecimal(selectedLog.sleepHours)} h de sommeil`,
                 selectedLog.fatigueLevel && `Fatigue ${selectedLog.fatigueLevel}`,
               ]
                 .filter(Boolean)
                 .join(' · ')}
-              badge={selectedLog.sleepHours != null ? `${selectedLog.sleepHours} h` : undefined}
+              badge={selectedLog.sleepHours != null ? `${formatDecimal(selectedLog.sleepHours)} h` : undefined}
             />
           )}
 

@@ -1,6 +1,6 @@
-import React, { useState, useCallback, useEffect } from 'react';
-import { ClipboardList, Stethoscope } from 'lucide-react-native';
-import { View, StyleSheet, ScrollView, Alert } from 'react-native';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { ArrowUp, ClipboardList, Stethoscope, TriangleAlert } from 'lucide-react-native';
+import { View, StyleSheet, ScrollView, Alert, Pressable, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { CheckupKind, CheckupPanel, ExamCatalog, LabMarkerDefinition, LabTest, MedicalExam, Pathology, PlannedCheckup } from '../types';
 import { StorageService } from '../services/storageService';
@@ -71,6 +71,12 @@ const DOCK_HEIGHT = 58;
 /** Espace entre le dock et le bouton flottant d'ajout. */
 const FAB_GAP = 24;
 
+/** Hauteur du bouton flottant d'ajout. */
+const FAB_HEIGHT = 62;
+/** Bouton « Retour en haut » : diamètre et défilement à partir duquel il apparaît. */
+const TOP_BTN_SIZE = 52;
+const TOP_BTN_THRESHOLD = 600;
+
 /** Formulaire ouvert : `session` sert de `key` pour repartir d'un état vierge à chaque ouverture. */
 type SheetState<T> = { session: number; editing: T | null; fromPlan: PlannedCheckup | null };
 
@@ -88,6 +94,9 @@ export default function AnalysesScreen() {
   const [pathologies, setPathologies] = useState<Pathology[]>([]);
   const [panels, setPanels] = useState<CheckupPanel[]>([]);
   const [queries, setQueries] = useState<Record<SearchTab, string>>({ molecules: '', pathologies: '', panels: '' });
+  const [outOfRangeOnly, setOutOfRangeOnly] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
+  const [scrolledFar, setScrolledFar] = useState(false);
   // Année filtrée des résultats réalisés (null = toutes)
   const [years, setYears] = useState<Record<'tests' | 'exams', number | null>>({ tests: null, exams: null });
   const [cacheLoading, setCacheLoading] = useState(true);
@@ -220,6 +229,13 @@ export default function AnalysesScreen() {
     .filter((p) => matchesSearch(searchableTexts([p.title, ...p.info], p, markers), queries.panels))
     .map((p) => ({ ...p, excerpt: p.info[0] ?? '' }));
 
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const far = e.nativeEvent.contentOffset.y > TOP_BTN_THRESHOLD;
+    if (far !== scrolledFar) setScrolledFar(far);
+  };
+  const showTopButton = activeTab === 'molecules' && scrolledFar;
+  const fabBottom = Math.max(insets.bottom, 12) + DOCK_HEIGHT + FAB_GAP;
+
   const fabLabel = groupTab
     ? GROUP_TAB[groupTab].fab
     : subTab && view
@@ -262,15 +278,38 @@ export default function AnalysesScreen() {
           />
         )}
         {searchTab && (
-          <SearchField
-            key={searchTab}
-            value={queries[searchTab]}
-            onChange={(q) => setQueries((prev) => ({ ...prev, [searchTab]: q }))}
-            placeholder={searchTab === 'molecules' ? 'Rechercher une molécule…' : GROUP_TAB[searchTab].search}
-          />
+          <View style={styles.searchRow}>
+            <View style={{ flex: 1 }}>
+              <SearchField
+                key={searchTab}
+                value={queries[searchTab]}
+                onChange={(q) => setQueries((prev) => ({ ...prev, [searchTab]: q }))}
+                placeholder={searchTab === 'molecules' ? 'Rechercher une molécule…' : GROUP_TAB[searchTab].search}
+              />
+            </View>
+            {searchTab === 'molecules' && (
+              <Pressable
+                onPress={() => setOutOfRangeOnly((v) => !v)}
+                disabled={loading}
+                hitSlop={4}
+                accessibilityRole="togglebutton"
+                accessibilityState={{ checked: outOfRangeOnly }}
+                accessibilityLabel="Afficher seulement les molécules hors norme"
+                style={({ pressed }) => [
+                  styles.filterBtn,
+                  outOfRangeOnly && styles.filterBtnOn,
+                  pressed && { transform: [{ scale: 0.94 }] },
+                ]}>
+                <TriangleAlert size={20} color={outOfRangeOnly ? Palette.card : Palette.coralDeep} />
+              </Pressable>
+            )}
+          </View>
         )}
       </View>
       <ScrollView
+        ref={scrollRef}
+        onScroll={onScroll}
+        scrollEventThrottle={64}
         contentContainerStyle={[sharedStyles.content, styles.contentWithFab]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled">
@@ -281,7 +320,13 @@ export default function AnalysesScreen() {
               <SkeletonCard lines={3} height={190} />
             </>
           ) : (
-            <MoleculesTab markers={markers} labTests={labTests} query={queries.molecules} onMarkersChange={setMarkers} />
+            <MoleculesTab
+              markers={markers}
+              labTests={labTests}
+              query={queries.molecules}
+              outOfRangeOnly={outOfRangeOnly}
+              onMarkersChange={setMarkers}
+            />
           ))}
         {activeTab === 'tests' && view === 'done' && (
           <BloodTestsTab
@@ -341,8 +386,22 @@ export default function AnalysesScreen() {
         variant="lime"
         disabled={loading}
         onPress={onFabPress}
-        style={[styles.fab, { bottom: Math.max(insets.bottom, 12) + DOCK_HEIGHT + FAB_GAP }]}
+        style={[styles.fab, { bottom: fabBottom }]}
       />
+
+      {showTopButton && (
+        <Pressable
+          onPress={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
+          accessibilityRole="button"
+          accessibilityLabel="Retour en haut"
+          style={({ pressed }) => [
+            styles.topBtn,
+            { bottom: fabBottom + (FAB_HEIGHT - TOP_BTN_SIZE) / 2 },
+            pressed && { transform: [{ scale: 0.94 }] },
+          ]}>
+          <ArrowUp size={22} color={Palette.obsidianText} />
+        </Pressable>
+      )}
 
       {markerSheet !== null && (
         <MarkerSheet
@@ -438,5 +497,28 @@ const styles = StyleSheet.create({
   tabsContent: { paddingHorizontal: Spacing.margin },
   // Le bouton flottant ne doit pas masquer la dernière carte
   contentWithFab: { paddingBottom: DockClearance + 64 + FAB_GAP },
-  fab: { position: 'absolute', right: Spacing.margin, height: 62, paddingHorizontal: 28, ...Elevation.floating },
+  fab: { position: 'absolute', right: Spacing.margin, height: FAB_HEIGHT, paddingHorizontal: 28, ...Elevation.floating },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  filterBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: Palette.card,
+    borderWidth: 1,
+    borderColor: Palette.container,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterBtnOn: { backgroundColor: Palette.coralDeep, borderColor: Palette.coralDeep },
+  topBtn: {
+    position: 'absolute',
+    left: Spacing.margin,
+    width: TOP_BTN_SIZE,
+    height: TOP_BTN_SIZE,
+    borderRadius: TOP_BTN_SIZE / 2,
+    backgroundColor: Palette.obsidian,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Elevation.floating,
+  },
 });

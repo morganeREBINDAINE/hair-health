@@ -1,13 +1,8 @@
 import { LabMarkerDefinition } from '../types';
 import { normalizeSearch } from './labStatus';
+import { parseDecimal } from './numbers';
 
 export type MarkerFieldErrors = Partial<Record<'name' | 'min' | 'max' | 'unit', string>>;
-
-/** Nombre saisi au clavier, virgule décimale acceptée. NaN si invalide. */
-export function parseDecimal(text: string): number {
-  const t = text.trim().replace(',', '.');
-  return t ? Number(t) : NaN;
-}
 
 /**
  * Valide les champs communs d'une molécule (nom, cibles, unité).
@@ -20,14 +15,16 @@ export function validateMarkerFields(
 ): { errors: MarkerFieldErrors; min: number; max: number } {
   const errors: MarkerFieldErrors = {};
   const name = fields.name.trim();
-  const min = parseDecimal(fields.min);
-  const max = parseDecimal(fields.max);
+  const minParse = parseDecimal(fields.min, 'Nombre requis.');
+  const maxParse = parseDecimal(fields.max, 'Nombre requis.');
+  const min = minParse.value ?? NaN;
+  const max = maxParse.value ?? NaN;
 
   if (!name) errors.name = 'Nom requis.';
   else if (markers.some((m) => m.id !== selfId && normalizeSearch(m.name) === normalizeSearch(name)))
     errors.name = selfId ? 'Une autre molécule porte déjà ce nom.' : 'Cette molécule existe déjà.';
-  if (isNaN(min)) errors.min = 'Nombre requis.';
-  if (isNaN(max)) errors.max = 'Nombre requis.';
+  if (minParse.error) errors.min = minParse.error;
+  if (maxParse.error) errors.max = maxParse.error;
   if (!errors.min && !errors.max && min > max) errors.max = 'Doit être ≥ au min.';
   if (!fields.unit.trim()) errors.unit = 'Unité requise.';
 

@@ -10,18 +10,22 @@ import { frDateShort } from '../../lib/dates';
 import { Toast } from '../../lib/toast';
 import { actionError } from '../../lib/errors';
 import { latestValues, normalizeSearch, statusOf } from '../../lib/labStatus';
+import { formatDecimal } from '../../lib/numbers';
 import { RangeTrack, sharedStyles } from './shared';
 
 export function MoleculesTab({
   markers,
   labTests,
   query,
+  outOfRangeOnly,
   onMarkersChange,
 }: {
   markers: LabMarkerDefinition[];
   labTests: LabTest[];
   /** Recherche saisie dans le champ fixe de l'écran Analyses. */
   query: string;
+  /** Filtre « hors norme » : seules les molécules dont la dernière valeur est trop basse ou trop haute. */
+  outOfRangeOnly: boolean;
   onMarkersChange: (markers: LabMarkerDefinition[]) => void;
 }) {
   const [showHidden, setShowHidden] = useState(false);
@@ -29,14 +33,20 @@ export function MoleculesTab({
 
   const latest = latestValues(labTests);
   const q = normalizeSearch(query);
+  const isOutOfRange = (m: LabMarkerDefinition) => {
+    const status = statusOf(latest.get(m.id)?.value, m);
+    return status === 'low' || status === 'high';
+  };
   const matches = (m: LabMarkerDefinition) =>
-    !q || normalizeSearch(m.name).includes(q) || normalizeSearch(m.code).includes(q);
+    (!q || normalizeSearch(m.name).includes(q) || normalizeSearch(m.code).includes(q)) &&
+    (!outOfRangeOnly || isOutOfRange(m));
   // Ordre alphabétique croissant, insensible aux accents et à la casse
   const sorted = [...markers].sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
   const visible = sorted.filter((m) => !m.hidden && matches(m));
   const hidden = sorted.filter((m) => m.hidden && matches(m));
-  // Pendant une recherche, les molécules masquées qui correspondent sont affichées aussi
-  const showHiddenList = showHidden || (q !== '' && hidden.length > 0);
+  // Pendant une recherche ou un filtre, les molécules masquées qui correspondent sont affichées aussi
+  const filtering = q !== '' || outOfRangeOnly;
+  const showHiddenList = showHidden || (filtering && hidden.length > 0);
 
   const toggleHidden = async (m: LabMarkerDefinition) => {
     if (busyMarkerId) return;
@@ -71,7 +81,11 @@ export function MoleculesTab({
         <Card style={{ alignItems: 'center', gap: 10, paddingVertical: 28 }}>
           <IconCircle icon={FlaskConical} size={48} />
           <AppText variant="bodyMd" color={Palette.textMuted} style={{ textAlign: 'center' }}>
-            {q ? `Aucune molécule ne correspond à « ${query.trim()} ».` : 'Aucune molécule.'}
+            {q
+              ? `Aucune molécule${outOfRangeOnly ? ' hors norme' : ''} ne correspond à « ${query.trim()} ».`
+              : outOfRangeOnly
+                ? 'Aucune molécule hors norme : toutes tes dernières valeurs sont dans la cible.'
+                : 'Aucune molécule.'}
           </AppText>
         </Card>
       )}
@@ -84,7 +98,7 @@ export function MoleculesTab({
           <Card
             key={m.id}
             onPress={() => openMarker(m)}
-            accessibilityLabel={`${m.name}, ${last ? `${last.value} ${m.unit} le ${frDateShort(last.date)}` : 'pas encore mesurée'}`}
+            accessibilityLabel={`${m.name}, ${last ? `${formatDecimal(last.value)} ${m.unit} le ${frDateShort(last.date)}` : 'pas encore mesurée'}`}
             accessibilityHint="Ouvre l'évolution de cette molécule"
             style={[{ gap: 14 }, alert && { borderWidth: 1, borderColor: Palette.coralSoft }]}>
             <View style={sharedStyles.rowBetween}>
@@ -95,7 +109,7 @@ export function MoleculesTab({
                 {last ? (
                   <AppText variant="bodySm" color={Palette.textMuted}>
                     <AppText variant="labelMd" color={alert ? Palette.coralDeep : Palette.text}>
-                      {last.value} {m.unit}
+                      {formatDecimal(last.value)} {m.unit}
                     </AppText>
                     {` · ${frDateShort(last.date)}`}
                   </AppText>
@@ -120,7 +134,7 @@ export function MoleculesTab({
         );
       })}
 
-      {!q && markers.some((m) => m.hidden) && (
+      {!filtering && markers.some((m) => m.hidden) && (
         <Pressable
           onPress={() => setShowHidden((v) => !v)}
           style={({ pressed }) => [sharedStyles.addRow, pressed && { transform: [{ scale: 0.98 }] }]}>

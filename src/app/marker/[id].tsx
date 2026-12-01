@@ -13,6 +13,7 @@ import { computeRecheckReminders } from '../../lib/labStatus';
 import { CheckupAlerts } from '../../components/analyses/CheckupAlerts';
 import { MarkerSettingsSheet } from '../../components/analyses/MarkerSettingsSheet';
 import { markerChartSeries } from '../../lib/markerChart';
+import { formatDecimal } from '../../lib/numbers';
 
 type Period = '6m' | '1y' | '3y' | '5y' | 'all';
 
@@ -116,7 +117,7 @@ export default function MarkerDetailScreen() {
                   </AppText>
                   {lastBefore && (
                     <AppText variant="bodySm" color={Palette.textMuted} style={{ textAlign: 'center' }}>
-                      Dernière valeur : {lastBefore.value} {marker.unit} le {frDate(lastBefore.date)}
+                      Dernière valeur : {formatDecimal(lastBefore.value)} {marker.unit} le {frDate(lastBefore.date)}
                     </AppText>
                   )}
                 </View>
@@ -134,14 +135,14 @@ export default function MarkerDetailScreen() {
               <View style={styles.inline}>
                 <View style={styles.legendBand} />
                 <AppText variant="labelSm" color={Palette.textMuted}>
-                  Zone optimale : {marker.minFunctional} – {marker.maxFunctional} {marker.unit}
+                  Zone optimale : {formatDecimal(marker.minFunctional)} – {formatDecimal(marker.maxFunctional)} {marker.unit}
                 </AppText>
               </View>
               {estimatedStart && inPeriod.length > 0 && (
                 <View style={styles.inline}>
                   <View style={styles.legendDashed} />
                   <AppText variant="labelSm" color={Palette.textMuted} style={{ flexShrink: 1 }}>
-                    Valeur estimée au début de la période (≈ {estimatedStart.value} {marker.unit}), d&apos;après la mesure
+                    Valeur estimée au début de la période (≈ {formatDecimal(estimatedStart.value)} {marker.unit}), d&apos;après la mesure
                     du {frDate(lastBefore?.date ?? estimatedStart.date)}
                   </AppText>
                 </View>
@@ -170,7 +171,7 @@ export default function MarkerDetailScreen() {
                       </AppText>
                       <View style={styles.inline}>
                         <AppText variant="labelMd" style={{ fontSize: 15 }}>
-                          {p.value} {marker.unit}
+                          {formatDecimal(p.value)} {marker.unit}
                         </AppText>
                         <Icon size={16} color={ok ? Palette.primary : Palette.coralDeep} />
                       </View>

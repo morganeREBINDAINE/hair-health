@@ -3,6 +3,7 @@ import { Alert, Pressable, View } from 'react-native';
 import { Palette } from '../../constants/theme';
 import { frDate } from '../../lib/dates';
 import { statusOf } from '../../lib/labStatus';
+import { formatDecimal } from '../../lib/numbers';
 import { Toast } from '../../lib/toast';
 import { actionError } from '../../lib/errors';
 import { StorageService } from '../../services/storageService';
@@ -105,15 +106,15 @@ export function BloodTestsTab({
                         {marker ? marker.name : markerId}
                       </AppText>
                       <AppText variant="labelMd" style={{ fontSize: 15 }}>
-                        {val} {marker?.unit ?? ''}
+                        {formatDecimal(val)} {marker?.unit ?? ''}
                       </AppText>
                     </View>
                     <Badge
                       label={
                         st === 'low' && marker
-                          ? `< ${marker.minFunctional}`
+                          ? `< ${formatDecimal(marker.minFunctional)}`
                           : st === 'high' && marker
-                            ? `> ${marker.maxFunctional}`
+                            ? `> ${formatDecimal(marker.maxFunctional)}`
                             : b.label
                       }
                       tone={b.tone}

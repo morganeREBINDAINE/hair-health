@@ -2,6 +2,7 @@ import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import Svg, { Rect, Polyline, Circle, Line, Defs, LinearGradient, Stop, Polygon } from 'react-native-svg';
 import { Palette } from '../constants/theme';
+import { formatDecimal } from '../lib/numbers';
 import { AppText } from './ui';
 
 // Graphiques légers en SVG (react-native-gifted-charts plante sur le web).
@@ -25,7 +26,7 @@ export function PillBarChart({
           return (
             <View key={`${d.label}-${i}`} style={styles.barCol}>
               <AppText variant="labelSm" color={d.menstrual ? Palette.menstrualDeep : Palette.textVariant}>
-                {d.value}
+                {formatDecimal(d.value)}
               </AppText>
               <View
                 style={[styles.bar, { height: h, backgroundColor: d.menstrual ? Palette.menstrual : Palette.lime }]}
@@ -166,7 +167,7 @@ export function TimeSeriesChart({
   const x = (iso: string) => axisW + ((t(iso) - t0) / (t1 - t0)) * innerW;
   const y = (v: number) => padY + innerH - ((v - lo) / (hi - lo)) * innerH;
 
-  const fmt = (v: number) => String(Math.round(v * 10) / 10);
+  const fmt = (v: number) => formatDecimal(Math.round(v * 10) / 10);
   const ticks = [lo, lo + (hi - lo) / 2, hi];
   const pts = points.map((p) => `${x(p.date)},${y(p.value)}`).join(' ');
   const area =

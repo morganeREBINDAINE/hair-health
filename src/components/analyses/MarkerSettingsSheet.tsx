@@ -6,6 +6,7 @@ import { knownMarkerAlerts } from '../../lib/analysisGroups';
 import { actionError } from '../../lib/errors';
 import { OUT_OF_RANGE_RECHECK_MONTHS } from '../../lib/labStatus';
 import { MarkerFieldErrors, validateMarkerFields } from '../../lib/markerValidation';
+import { formatDecimal, toCommaInput } from '../../lib/numbers';
 import { Toast } from '../../lib/toast';
 import { StorageService } from '../../services/storageService';
 import { LabMarkerDefinition } from '../../types';
@@ -41,8 +42,8 @@ export function MarkerSettingsSheet({
   onMarkersChange: (markers: LabMarkerDefinition[]) => void;
 }) {
   const [name, setName] = useState(marker.name);
-  const [min, setMin] = useState(String(marker.minFunctional));
-  const [max, setMax] = useState(String(marker.maxFunctional));
+  const [min, setMin] = useState(formatDecimal(marker.minFunctional));
+  const [max, setMax] = useState(formatDecimal(marker.maxFunctional));
   const [unit, setUnit] = useState(marker.unit);
   const [frequency, setFrequency] = useState<Frequency>(
     marker.recheckMonths ? (String(marker.recheckMonths) as Frequency) : 'none',
@@ -109,7 +110,7 @@ export function MarkerSettingsSheet({
             keyboardType="decimal-pad"
             value={min}
             onChangeText={(t) => {
-              setMin(t);
+              setMin(toCommaInput(t));
               clearError('min');
             }}
             placeholder="70"
@@ -122,7 +123,7 @@ export function MarkerSettingsSheet({
             keyboardType="decimal-pad"
             value={max}
             onChangeText={(t) => {
-              setMax(t);
+              setMax(toCommaInput(t));
               clearError('max');
             }}
             placeholder="120"

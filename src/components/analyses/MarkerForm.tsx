@@ -4,6 +4,7 @@ import { TextInput, View } from 'react-native';
 import { Palette } from '../../constants/theme';
 import { actionError } from '../../lib/errors';
 import { validateMarkerFields } from '../../lib/markerValidation';
+import { toCommaInput } from '../../lib/numbers';
 import { Toast } from '../../lib/toast';
 import { StorageService } from '../../services/storageService';
 import { LabMarkerDefinition } from '../../types';
@@ -91,10 +92,10 @@ export function MarkerForm({
         <Field label="Cible min." error={errors.min} style={{ flex: 1 }}>
           <TextInput
             style={inputStyle}
-            keyboardType="numeric"
+            keyboardType="decimal-pad"
             value={min}
             onChangeText={(t) => {
-              setMin(t);
+              setMin(toCommaInput(t));
               clearError('min');
             }}
             placeholder="70"
@@ -104,10 +105,10 @@ export function MarkerForm({
         <Field label="Cible max." error={errors.max} style={{ flex: 1 }}>
           <TextInput
             style={inputStyle}
-            keyboardType="numeric"
+            keyboardType="decimal-pad"
             value={max}
             onChangeText={(t) => {
-              setMax(t);
+              setMax(toCommaInput(t));
               clearError('max');
             }}
             placeholder="120"

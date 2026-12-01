@@ -9,13 +9,15 @@ import {
   Dimensions,
 } from 'react-native';
 import { Calendar } from 'react-native-calendars';
-import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { SheetScrollView } from '../SheetScrollView';
 import { CalendarDays, ChevronLeft, SlidersHorizontal, X, type LucideIcon } from 'lucide-react-native';
 import { LabMarkerDefinition } from '../../types';
 import { Palette, Spacing, DockClearance, Radius, Type } from '../../constants/theme';
 import { AppText, IconCircle, type BadgeTone } from '../ui';
 import { MONTHS, frDate, todayIso } from '../../lib/dates';
 import { LabStatus } from '../../lib/labStatus';
+import { formatDecimal } from '../../lib/numbers';
 import '../../lib/calendarLocale';
 
 export const STATUS_BADGE: Record<LabStatus, { label: string; tone: BadgeTone }> = {
@@ -33,7 +35,7 @@ export function RangeTrack({ value, m }: { value?: number; m: LabMarkerDefinitio
   const pct = (x: number) => ((Math.min(Math.max(x, lo), hi) - lo) / (hi - lo)) * 100;
   const minPct = pct(m.minFunctional);
   const maxPct = pct(m.maxFunctional);
-  const fmt = (x: number) => String(Math.round(x * 10) / 10);
+  const fmt = (x: number) => formatDecimal(Math.round(x * 10) / 10);
 
   return (
     <View style={{ gap: 8 }}>
@@ -50,7 +52,7 @@ export function RangeTrack({ value, m }: { value?: number; m: LabMarkerDefinitio
           {fmt(lo)}
         </AppText>
         <AppText variant="labelSm" color={Palette.primary}>
-          Idéal : {m.minFunctional} – {m.maxFunctional}
+          Idéal : {formatDecimal(m.minFunctional)} – {formatDecimal(m.maxFunctional)}
         </AppText>
         <AppText variant="labelSm" color={Palette.textMuted}>
           {fmt(hi)}
@@ -139,12 +141,7 @@ export function BottomSheet({
               <X size={18} color={Palette.text} />
             </Pressable>
           </View>
-          <KeyboardAwareScrollView
-            contentContainerStyle={{ gap: 14, paddingBottom: 24 }}
-            keyboardShouldPersistTaps="handled"
-            bottomOffset={24}>
-            {children}
-          </KeyboardAwareScrollView>
+          <SheetScrollView contentContainerStyle={{ gap: 14, paddingBottom: 24 }}>{children}</SheetScrollView>
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>

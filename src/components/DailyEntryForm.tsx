@@ -21,6 +21,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { FATIGUE_OPTIONS } from '../constants/fatigue';
+import { DOT_DECIMAL_ERROR, formatDecimal, hasDotDecimal, parseDecimal, toCommaDecimals, toCommaInput } from '../lib/numbers';
 import { SHAMPOO_OPTIONS } from '../constants/hairCare';
 import { DockClearance, Palette, Radius, Spacing, Type } from '../constants/theme';
 import {
@@ -71,16 +72,6 @@ const ALL_EXPANDED: Record<SectionKey, boolean> = { cycle: false, mental: false,
 
 const SLEEP_QUICK: number[] = [6, 6.5, 7, 7.5, 8];
 const SECTION_NOTE_MAX_LENGTH = 500;
-
-/** « 7.5 » → « 7,5 » */
-const formatHours = (h: number) => String(h).replace('.', ',');
-
-/** Heures de sommeil saisies (virgule ou point) ; null si vide, NaN si invalide. */
-function parseHours(value: string): number | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  return Number(trimmed.replace(',', '.'));
-}
 
 function cycleSubtitle(status: CycleStatus | null): string | undefined {
   if (!status) return undefined;
@@ -151,6 +142,7 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
   const [newMedName, setNewMedName] = useState('');
   const [newMedDosage, setNewMedDosage] = useState('');
   const [newMedNameError, setNewMedNameError] = useState<string | undefined>();
+  const [newMedDosageError, setNewMedDosageError] = useState<string | undefined>();
   const [showAddMed, setShowAddMed] = useState(false);
   const [addingMed, setAddingMed] = useState(false);
 
@@ -234,7 +226,7 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
         setHairNote(existingLog.hairNote ?? '');
         setSleepHours(
           existingLog.sleepHours !== null && existingLog.sleepHours !== undefined
-            ? formatHours(existingLog.sleepHours)
+            ? formatDecimal(existingLog.sleepHours)
             : ''
         );
         setFatigueLevel(existingLog.fatigueLevel ?? null);
@@ -314,6 +306,10 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
       setNewMedNameError('Indique le nom du complément.');
       return;
     }
+    if (hasDotDecimal(newMedDosage)) {
+      setNewMedDosageError(DOT_DECIMAL_ERROR);
+      return;
+    }
     setAddingMed(true);
     try {
       const updatedDefs = await StorageService.addMedication(newMedName, newMedDosage, false);
@@ -353,22 +349,28 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
   const mentalNoteError = tooLong(mentalNote);
   const hairNoteError = tooLong(hairNote);
 
-  const sleepValue = parseHours(sleepHours);
+  const sleepParse = parseDecimal(sleepHours);
+  const sleepOutOfRange = sleepParse.value !== null && (sleepParse.value < 0 || sleepParse.value > 24);
   const sleepError =
-    sleepValue !== null && (isNaN(sleepValue) || sleepValue < 0 || sleepValue > 24)
-      ? "Indique un nombre d'heures entre 0 et 24, ex : 7,5."
-      : undefined;
+    sleepParse.error === DOT_DECIMAL_ERROR
+      ? DOT_DECIMAL_ERROR
+      : sleepParse.error || sleepOutOfRange
+        ? "Indique un nombre d'heures entre 0 et 24, ex : 7,5."
+        : undefined;
+  const sleepValue = sleepError ? null : sleepParse.value;
 
   const hairLossTrimmed = hairLossAmount.trim();
   const hairLossError =
     hairLossTrimmed !== '' && !/^\d+$/.test(hairLossTrimmed) ? 'Indique un nombre entier, ex : 35.' : undefined;
   const hairLossValue = hairLossTrimmed !== '' && !hairLossError ? parseInt(hairLossTrimmed, 10) : null;
 
+  const medsDosageError = medications.some((m) => hasDotDecimal(m.dosage)) ? DOT_DECIMAL_ERROR : undefined;
+
   const sectionErrors: Record<SectionKey, boolean> = {
     cycle: Object.keys(cycleErrors).length > 0,
     mental: !!conflictNoteError || !!mentalNoteError,
     sleep: !!sleepError,
-    meds: false,
+    meds: !!medsDosageError,
     hair: !!hairLossError || !!hairNoteError,
   };
 
@@ -650,7 +652,7 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
           icon={Moon}
           title={SECTION_TITLES.sleep}
           right={
-            sleepValue !== null && !sleepError ? <Badge label={`${formatHours(sleepValue)} h`} tone="neutral" /> : undefined
+            sleepValue !== null && !sleepError ? <Badge label={`${formatDecimal(sleepValue)} h`} tone="neutral" /> : undefined
           }
           expanded={isExpanded('sleep')}
           onToggle={() => toggleSection('sleep')}>
@@ -662,9 +664,9 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
                 return (
                   <Chip
                     key={h}
-                    label={`${formatHours(h)} h`}
+                    label={`${formatDecimal(h)} h`}
                     selected={selected}
-                    onPress={() => setSleepHours(selected ? '' : formatHours(h))}
+                    onPress={() => setSleepHours(selected ? '' : formatDecimal(h))}
                     style={!selected && styles.flatChip}
                   />
                 );
@@ -674,7 +676,7 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
               style={[inputStyle, styles.input]}
               keyboardType="decimal-pad"
               value={sleepHours}
-              onChangeText={setSleepHours}
+              onChangeText={(t) => setSleepHours(toCommaInput(t))}
               placeholder="Ou valeur précise, ex : 5,5"
               placeholderTextColor={Palette.textMuted}
             />
@@ -737,7 +739,7 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
                     <TextInput
                       style={styles.dosageInput}
                       value={item.dosage}
-                      onChangeText={(val) => handleUpdateMedDosage(index, val)}
+                      onChangeText={(val) => handleUpdateMedDosage(index, toCommaDecimals(val))}
                       placeholder="Dosage"
                       placeholderTextColor={Palette.textMuted}
                     />
@@ -746,6 +748,7 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
               );
             })}
           </View>
+          {medsDosageError && <FieldError text={medsDosageError} />}
 
           {!showAddMed ? (
             <PillButton
@@ -773,11 +776,15 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
               <TextInput
                 style={[inputStyle, styles.input, styles.inputOnLow]}
                 value={newMedDosage}
-                onChangeText={setNewMedDosage}
+                onChangeText={(v) => {
+                  setNewMedDosage(toCommaDecimals(v));
+                  if (newMedDosageError) setNewMedDosageError(undefined);
+                }}
                 placeholder="Dosage habituel (ex : 1 gélule)"
                 placeholderTextColor={Palette.textMuted}
                 editable={!addingMed}
               />
+              {newMedDosageError && <FieldError text={newMedDosageError} />}
               <View style={styles.addMedActions}>
                 <PillButton
                   label="Annuler"
@@ -787,6 +794,7 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
                   onPress={() => {
                     setShowAddMed(false);
                     setNewMedNameError(undefined);
+                    setNewMedDosageError(undefined);
                   }}
                   style={{ flex: 1 }}
                 />

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Palette } from '../../constants/theme';
 import type { MarkerToCheck } from '../../lib/dashboard';
 import { frDate } from '../../lib/dates';
+import { formatDecimal } from '../../lib/numbers';
 import { LabMarkerDefinition } from '../../types';
 import { AppText, Badge, Card, IconCircle, ShowMoreToggle } from '../ui';
 import { HomeSection, SectionLink, homeStyles } from './shared';
@@ -56,7 +57,7 @@ function MarkerRow({ item, onOpen, onPlan }: { item: MarkerToCheck; onOpen: () =
   const muted = due ? 'rgba(255,255,255,0.85)' : Palette.textMuted;
 
   const lastLine = last
-    ? `Dernière : ${last.value} ${marker.unit} le ${frDate(last.date)}${outOfRange ? ' · hors norme' : ''}`
+    ? `Dernière : ${formatDecimal(last.value)} ${marker.unit} le ${frDate(last.date)}${outOfRange ? ' · hors norme' : ''}`
     : 'Aucun résultat enregistré';
   const nextLine =
     dueDate && months !== null

@@ -5,6 +5,8 @@ import { MedicationCalendarSheet } from '../components/settings/MedicationCalend
 import { Toast } from '../lib/toast';
 import { View, StyleSheet, Alert, TextInput, Pressable, Modal } from 'react-native';
 import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { SheetScrollView } from '../components/SheetScrollView';
+import { DOT_DECIMAL_ERROR, hasDotDecimal, toCommaDecimals } from '../lib/numbers';
 import { useFocusEffect } from 'expo-router';
 import {
   FileSpreadsheet,
@@ -120,6 +122,10 @@ export default function SettingsScreen() {
   };
 
   const handleSaveDosage = async (med: MedicationDefinition) => {
+    if (hasDotDecimal(editDosage)) {
+      Alert.alert('Dosage', DOT_DECIMAL_ERROR);
+      return;
+    }
     try {
       const updated = { ...med, defaultDosage: editDosage.trim() };
       setMedications(await StorageService.updateMedication(updated));
@@ -152,6 +158,10 @@ export default function SettingsScreen() {
 
   const handleAddMed = async () => {
     if (!newMedName.trim()) return;
+    if (hasDotDecimal(newMedDosage)) {
+      Alert.alert('Dosage', DOT_DECIMAL_ERROR);
+      return;
+    }
     setSaving(true);
     try {
       setMedications(await StorageService.addMedication(newMedName.trim(), newMedDosage.trim(), false));
@@ -198,6 +208,10 @@ export default function SettingsScreen() {
   const handleSavePlan = async () => {
     if (!planName.trim() || !planDosage.trim()) {
       Alert.alert('Champs requis', 'Nom et dosage sont obligatoires.');
+      return;
+    }
+    if (hasDotDecimal(planDosage)) {
+      Alert.alert('Dosage', DOT_DECIMAL_ERROR);
       return;
     }
     if (planType === 'cure' && !planEndDate) {
@@ -327,7 +341,7 @@ export default function SettingsScreen() {
                     <AppText variant="labelMd">{med.name}</AppText>
                     {isEditing ? (
                       <View style={styles.editRow}>
-                        <TextInput style={[inputStyle, styles.dosageInput]} value={editDosage} onChangeText={setEditDosage} placeholder="Dosage" placeholderTextColor={Palette.textMuted} autoFocus />
+                        <TextInput style={[inputStyle, styles.dosageInput]} value={editDosage} onChangeText={(t) => setEditDosage(toCommaDecimals(t))} placeholder="Dosage" placeholderTextColor={Palette.textMuted} autoFocus />
                         <PillButton label="OK" icon={Check} variant="lime" compact onPress={() => handleSaveDosage(med)} />
                       </View>
                     ) : (
@@ -362,7 +376,7 @@ export default function SettingsScreen() {
             <View style={styles.addMed}>
               <AppText variant="labelMd">Nouveau traitement</AppText>
               <TextInput style={[inputStyle, styles.inputOnLow]} value={newMedName} onChangeText={setNewMedName} placeholder="Nom (ex : Zinc...)" placeholderTextColor={Palette.textMuted} />
-              <TextInput style={[inputStyle, styles.inputOnLow]} value={newMedDosage} onChangeText={setNewMedDosage} placeholder="Dosage habituel (ex : 1 gélule)" placeholderTextColor={Palette.textMuted} />
+              <TextInput style={[inputStyle, styles.inputOnLow]} value={newMedDosage} onChangeText={(t) => setNewMedDosage(toCommaDecimals(t))} placeholder="Dosage habituel (ex : 1 gélule)" placeholderTextColor={Palette.textMuted} />
               <View style={styles.addMedActions}>
                 <PillButton label="Annuler" variant="ghost" compact onPress={() => setShowAddMed(false)} style={{ flex: 1 }} />
                 <PillButton label="Ajouter" variant="lime" icon={Check} compact onPress={handleAddMed} loading={saving} disabled={saving} style={{ flex: 1 }} />
@@ -461,10 +475,7 @@ export default function SettingsScreen() {
                 <X size={18} color={Palette.text} />
               </Pressable>
             </View>
-            <KeyboardAwareScrollView
-              contentContainerStyle={{ gap: 14, paddingBottom: 24 }}
-              keyboardShouldPersistTaps="handled"
-              bottomOffset={24}>
+            <SheetScrollView contentContainerStyle={{ gap: 14, paddingBottom: 24 }}>
               <Field label="Titre">
                 <TextInput style={inputStyle} value={planName} onChangeText={setPlanName} placeholder="Ex : Cure de fer" placeholderTextColor={Palette.textMuted} />
               </Field>
@@ -472,7 +483,7 @@ export default function SettingsScreen() {
                 <TextInput style={[inputStyle, { height: 72, borderRadius: Radius.lg, paddingTop: 12, textAlignVertical: 'top' }]} multiline value={planDescription} onChangeText={setPlanDescription} placeholder="Objectif du traitement..." placeholderTextColor={Palette.textMuted} />
               </Field>
               <Field label="Dosage">
-                <TextInput style={inputStyle} value={planDosage} onChangeText={setPlanDosage} placeholder="Ex : 48 mg par jour" placeholderTextColor={Palette.textMuted} />
+                <TextInput style={inputStyle} value={planDosage} onChangeText={(t) => setPlanDosage(toCommaDecimals(t))} placeholder="Ex : 48 mg par jour" placeholderTextColor={Palette.textMuted} />
               </Field>
               <Field label="Date de début">
                 <Pressable onPress={() => setShowStartPicker((v) => !v)} style={[styles.dateField, showStartPicker && styles.dateFieldActive]}>
@@ -534,7 +545,7 @@ export default function SettingsScreen() {
                 <PillButton label="Annuler" variant="ghost" onPress={() => setShowPlanModal(false)} style={{ flex: 1 }} />
                 <PillButton label="Enregistrer" icon={Check} onPress={handleSavePlan} loading={saving} disabled={saving} style={{ flex: 1.4 }} />
               </View>
-            </KeyboardAwareScrollView>
+            </SheetScrollView>
           </View>
         </KeyboardAvoidingView>
       </Modal>
