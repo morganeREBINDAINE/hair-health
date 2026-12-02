@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import { View, StyleSheet, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { CircleCheck, Droplet, TriangleAlert, ChartLine, BellRing, Settings2 } from 'lucide-react-native';
+import { CircleCheck, Droplet, TriangleAlert, ChartLine, BellRing, Settings2, StickyNote } from 'lucide-react-native';
 import { LabMarkerDefinition, LabTest } from '../../types';
 import { StorageService } from '../../services/storageService';
 import { Palette, Spacing, DockClearance, Radius } from '../../constants/theme';
@@ -200,6 +200,14 @@ export default function MarkerDetailScreen() {
                 </AppText>
               )}
               <CheckupAlerts alerts={marker.alerts ?? []} />
+              {!!marker.description?.trim() && (
+                <View style={[styles.inline, { alignItems: 'flex-start' }]}>
+                  <StickyNote size={16} color={Palette.textMuted} style={{ marginTop: 2 }} />
+                  <AppText variant="bodySm" color={Palette.textMuted} style={{ flexShrink: 1 }}>
+                    {marker.description.trim()}
+                  </AppText>
+                </View>
+              )}
             </Card>
           </>
         )}

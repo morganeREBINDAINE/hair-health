@@ -23,7 +23,7 @@ const FREQUENCIES: { id: Frequency; label: string }[] = [
 ];
 
 /**
- * Réglages d'une molécule : nom, cibles fonctionnelles, unité, alertes de prélèvement
+ * Réglages d'une molécule : nom, cibles fonctionnelles, unité, note, alertes de prélèvement
  * et fréquence des rappels de contrôle. Le code technique est conservé : planifications,
  * bilans et pathologies qui la référencent restent liés.
  * À monter avec une `key` propre à chaque ouverture : l'état initial vient des props.
@@ -45,6 +45,7 @@ export function MarkerSettingsSheet({
   const [min, setMin] = useState(formatDecimal(marker.minFunctional));
   const [max, setMax] = useState(formatDecimal(marker.maxFunctional));
   const [unit, setUnit] = useState(marker.unit);
+  const [note, setNote] = useState(marker.description ?? '');
   const [frequency, setFrequency] = useState<Frequency>(
     marker.recheckMonths ? (String(marker.recheckMonths) as Frequency) : 'none',
   );
@@ -70,6 +71,7 @@ export function MarkerSettingsSheet({
           minFunctional: minVal,
           maxFunctional: maxVal,
           unit: unit.trim(),
+          description: note.trim(),
           recheckMonths,
           alerts,
         }),
@@ -140,6 +142,16 @@ export function MarkerSettingsSheet({
             clearError('unit');
           }}
           placeholder="µg/L, mUI/L, pg/mL…"
+          placeholderTextColor={Palette.textMuted}
+        />
+      </Field>
+      <Field label="Note (optionnel)">
+        <TextInput
+          style={[inputStyle, sharedStyles.multiline]}
+          multiline
+          value={note}
+          onChangeText={setNote}
+          placeholder="Ex : à doser à jeun…"
           placeholderTextColor={Palette.textMuted}
         />
       </Field>
