@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { CheckupPanel, DailyLog, DailyMedicationItem, ExamCatalog, ExamCategory, ExamDefinition, FatigueLevel, LabMarkerDefinition, LabTest, MedicalExam, MedicationDefinition, Pathology, PlannedCheckup, ShampooType, TreatmentPlan } from '../types';
+import { CheckupPanel, DailyLog, DailyMedicationItem, ExamCatalog, ExamCategory, ExamDefinition, FatigueLevel, ItchAfterDelay, ItchMoment, LabMarkerDefinition, LabTest, MedicalExam, MedicationDefinition, Pathology, PlannedCheckup, ShampooType, TreatmentPlan } from '../types';
 import { supabase } from '../lib/supabase';
 
 const KEYS = {
@@ -446,6 +446,9 @@ export const StorageService = {
         haircutNotes: '',
         hairWashDone: false,
         shampooType: null,
+        itchDone: false,
+        itchMoments: [],
+        itchAfterDelay: null,
         hennaDone: false,
         sleepHours: null,
         fatigueLevel: null,
@@ -480,6 +483,9 @@ export const StorageService = {
       hair_note: log.hairNote ?? '',
       hair_wash_done: log.hairWashDone,
       shampoo_type: log.shampooType,
+      itch_done: log.itchDone ?? false,
+      itch_moments: log.itchMoments ?? [],
+      itch_after_delay: log.itchAfterDelay ?? null,
       henna_done: log.hennaDone,
       sleep_hours: log.sleepHours ?? null,
       fatigue_level: log.fatigueLevel ?? null,
@@ -1021,6 +1027,9 @@ export const StorageService = {
           hairNote: row.hair_note ?? '',
           hairWashDone: row.hair_wash_done ?? false,
           shampooType: (row.shampoo_type as ShampooType) ?? null,
+          itchDone: row.itch_done ?? false,
+          itchMoments: (row.itch_moments as ItchMoment[]) ?? [],
+          itchAfterDelay: (row.itch_after_delay as ItchAfterDelay) ?? null,
           hennaDone: row.henna_done ?? false,
           sleepHours: row.sleep_hours ?? null,
           fatigueLevel: (row.fatigue_level as FatigueLevel) ?? null,

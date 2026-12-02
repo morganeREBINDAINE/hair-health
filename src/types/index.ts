@@ -1,4 +1,8 @@
 export type ShampooType = 'bebe' | 'sans_sulfate' | 'avec_sulfate' | 'traitant';
+/** Moment des démangeaisons par rapport au lavage. */
+export type ItchMoment = 'avant' | 'pendant' | 'apres';
+/** Délai des démangeaisons survenues après le lavage. */
+export type ItchAfterDelay = 'moins_1h' | 'plus_1h';
 
 export interface DailyMedicationItem {
   id?: string;
@@ -35,6 +39,10 @@ export interface DailyLog {
   hairNote?: string; // Note de la carte « Cheveux & soins »
   hairWashDone: boolean;
   shampooType: ShampooType | null;
+  // Démangeaisons lors du lavage (optionnels : absents des journaux mis en cache avant la fonctionnalité)
+  itchDone?: boolean;
+  itchMoments?: ItchMoment[];
+  itchAfterDelay?: ItchAfterDelay | null; // renseigné seulement si « apres » est dans itchMoments
   hennaDone: boolean;
   sleepHours: number | null;
   fatigueLevel: FatigueLevel | null;

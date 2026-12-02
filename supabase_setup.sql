@@ -60,6 +60,9 @@ create table if not exists public.daily_logs (
   hair_note text default '', -- note de la carte « Cheveux & soins »
   hair_wash_done boolean default false,
   shampoo_type text check (shampoo_type in ('bebe', 'sans_sulfate', 'avec_sulfate', 'traitant', null)),
+  itch_done boolean default false, -- démangeaisons lors du lavage
+  itch_moments text[] default '{}', -- 'avant', 'pendant', 'apres'
+  itch_after_delay text check (itch_after_delay in ('moins_1h', 'plus_1h')), -- renseigné si 'apres'
   henna_done boolean default false,
   sleep_hours numeric default null,
   fatigue_level text check (fatigue_level in ('normal', 'légère', 'modérée', 'importante', null)),

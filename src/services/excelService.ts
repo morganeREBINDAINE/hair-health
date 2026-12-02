@@ -1,6 +1,7 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as XLSX from 'xlsx';
+import { itchSummary } from '../constants/hairCare';
 import { DailyLog, LabMarkerDefinition, LabTest } from '../types';
 import { StorageService } from './storageService';
 
@@ -45,6 +46,7 @@ export const ExcelService = {
           row['Perte de cheveux (nb)'] = log.hairLossAmount ?? 'Non renseigné';
           row['Lavage'] = log.hairWashDone ? 'Oui' : 'Non';
           row['Type de Shampoing'] = log.shampooType ? log.shampooType.replace('_', ' ') : '-';
+          row['Démangeaisons'] = (log.itchDone && itchSummary(log.itchMoments, log.itchAfterDelay)) || '-';
           row['Coupe effectuée'] = log.haircutDone ? 'Oui' : 'Non';
           row['Notes Coupe'] = log.haircutNotes || '-';
           row['Pose de Henné'] = log.hennaDone ? 'Oui' : 'Non';

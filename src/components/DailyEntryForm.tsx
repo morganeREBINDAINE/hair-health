@@ -13,6 +13,7 @@ import {
   Scissors,
   ShowerHead,
   Sparkles,
+  Square,
   Wind,
   type LucideIcon,
 } from 'lucide-react-native';
@@ -22,7 +23,7 @@ import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { FATIGUE_OPTIONS } from '../constants/fatigue';
 import { DOT_DECIMAL_ERROR, formatDecimal, hasDotDecimal, parseDecimal, toCommaDecimals, toCommaInput } from '../lib/numbers';
-import { SHAMPOO_OPTIONS } from '../constants/hairCare';
+import { ITCH_AFTER_DELAY_OPTIONS, ITCH_MOMENT_OPTIONS, SHAMPOO_OPTIONS } from '../constants/hairCare';
 import { DockClearance, Palette, Radius, Spacing, Type } from '../constants/theme';
 import {
   NOTE_MAX_LENGTH,
@@ -36,7 +37,16 @@ import { currentTime, frDate, todayIso } from '../lib/dates';
 import { useInitialSyncing } from '../lib/syncEvent';
 import { Toast } from '../lib/toast';
 import { StorageService } from '../services/storageService';
-import { CycleStatus, DailyLog, DailyMedicationItem, FatigueLevel, MedicationDefinition, ShampooType } from '../types';
+import {
+  CycleStatus,
+  DailyLog,
+  DailyMedicationItem,
+  FatigueLevel,
+  ItchAfterDelay,
+  ItchMoment,
+  MedicationDefinition,
+  ShampooType,
+} from '../types';
 import {
   AppText,
   Badge,
@@ -127,6 +137,9 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
   const [haircutDone, setHaircutDone] = useState(false);
   const [hairWashDone, setHairWashDone] = useState(false);
   const [shampooType, setShampooType] = useState<ShampooType | null>(null);
+  const [itchDone, setItchDone] = useState(false);
+  const [itchMoments, setItchMoments] = useState<ItchMoment[]>([]);
+  const [itchAfterDelay, setItchAfterDelay] = useState<ItchAfterDelay | null>(null);
   const [hennaDone, setHennaDone] = useState(false);
   const [hairNote, setHairNote] = useState('');
 
@@ -222,6 +235,9 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
         setLegacyHaircutNotes(existingLog.haircutNotes || '');
         setHairWashDone(existingLog.hairWashDone);
         setShampooType(existingLog.shampooType);
+        setItchDone(existingLog.itchDone ?? false);
+        setItchMoments(existingLog.itchMoments ?? []);
+        setItchAfterDelay(existingLog.itchAfterDelay ?? null);
         setHennaDone(existingLog.hennaDone);
         setHairNote(existingLog.hairNote ?? '');
         setSleepHours(
@@ -249,6 +265,9 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
         setLegacyHaircutNotes('');
         setHairWashDone(false);
         setShampooType(null);
+        setItchDone(false);
+        setItchMoments([]);
+        setItchAfterDelay(null);
         setHennaDone(false);
         setHairNote('');
         setSleepHours('');
@@ -364,6 +383,13 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
     hairLossTrimmed !== '' && !/^\d+$/.test(hairLossTrimmed) ? 'Indique un nombre entier, ex : 35.' : undefined;
   const hairLossValue = hairLossTrimmed !== '' && !hairLossError ? parseInt(hairLossTrimmed, 10) : null;
 
+  // Démangeaisons : seulement si le lavage et la case sont cochés
+  const itchActive = hairWashDone && itchDone;
+  const itchMomentsError =
+    itchActive && itchMoments.length === 0 ? 'Indique quand les démangeaisons sont apparues.' : undefined;
+  const itchDelayError =
+    itchActive && itchMoments.includes('apres') && !itchAfterDelay ? 'Précise le délai après le lavage.' : undefined;
+
   const medsDosageError = medications.some((m) => hasDotDecimal(m.dosage)) ? DOT_DECIMAL_ERROR : undefined;
 
   const sectionErrors: Record<SectionKey, boolean> = {
@@ -371,7 +397,7 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
     mental: !!conflictNoteError || !!mentalNoteError,
     sleep: !!sleepError,
     meds: !!medsDosageError,
-    hair: !!hairLossError || !!hairNoteError,
+    hair: !!hairLossError || !!hairNoteError || !!itchMomentsError || !!itchDelayError,
   };
 
   // ── Repli des cartes ──
@@ -396,6 +422,22 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
     if (value) setPeriodEnded(false);
   };
 
+  const handleItchDoneChange = () => {
+    // Décocher efface les moments et le délai
+    if (itchDone) {
+      setItchMoments([]);
+      setItchAfterDelay(null);
+    }
+    setItchDone(!itchDone);
+  };
+
+  const handleToggleItchMoment = (moment: ItchMoment) => {
+    const selected = itchMoments.includes(moment);
+    setItchMoments(selected ? itchMoments.filter((m) => m !== moment) : [...itchMoments, moment]);
+    // « Après » désélectionné : le délai n'a plus de sens
+    if (selected && moment === 'apres') setItchAfterDelay(null);
+  };
+
   const handleSave = async () => {
     if (hasFormErrors || saving) return;
     setSaving(true);
@@ -413,6 +455,9 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
         haircutNotes: legacyHaircutNotes,
         hairWashDone,
         shampooType: hairWashDone ? shampooType : null,
+        itchDone: itchActive,
+        itchMoments: itchActive ? itchMoments : [],
+        itchAfterDelay: itchActive && itchMoments.includes('apres') ? itchAfterDelay : null,
         hennaDone,
         hairNote: hairNote.trim(),
         sleepHours: sleepValue,
@@ -843,6 +888,59 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
               })}
             </View>
           )}
+          {hairWashDone && (
+            <View style={{ gap: 10 }}>
+              <Pressable
+                style={styles.itchRow}
+                onPress={handleItchDoneChange}
+                hitSlop={4}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: itchDone }}>
+                <View style={[styles.checkbox, itchDone && styles.checkboxActive]}>
+                  {itchDone && <Check size={14} color={Palette.onLime} strokeWidth={3} />}
+                </View>
+                <AppText variant="labelMd">Démangeaisons</AppText>
+              </Pressable>
+              {itchDone && (
+                <>
+                  <View style={styles.wrap}>
+                    {ITCH_MOMENT_OPTIONS.map((opt) => {
+                      const selected = itchMoments.includes(opt.id);
+                      return (
+                        <Chip
+                          key={opt.id}
+                          label={opt.label}
+                          icon={selected ? Check : Square}
+                          selected={selected}
+                          onPress={() => handleToggleItchMoment(opt.id)}
+                          style={!selected && styles.flatChip}
+                        />
+                      );
+                    })}
+                  </View>
+                  {itchMomentsError && <FieldError text={itchMomentsError} />}
+                  {itchMoments.includes('apres') && (
+                    <View style={styles.wrap}>
+                      {ITCH_AFTER_DELAY_OPTIONS.map((opt) => {
+                        const selected = itchAfterDelay === opt.id;
+                        return (
+                          <Chip
+                            key={opt.id}
+                            label={opt.label}
+                            icon={Clock}
+                            selected={selected}
+                            onPress={() => setItchAfterDelay(selected ? null : opt.id)}
+                            style={!selected && styles.flatChip}
+                          />
+                        );
+                      })}
+                    </View>
+                  )}
+                  {itchDelayError && <FieldError text={itchDelayError} />}
+                </>
+              )}
+            </View>
+          )}
 
           <View style={{ gap: 10 }}>
             <AppText variant="labelMd">Chute au réveil pré-douche + brossage</AppText>
@@ -1029,6 +1127,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   checkboxActive: { backgroundColor: Palette.lime, borderColor: Palette.lime },
+  itchRow: { flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'flex-start' },
   dosageInput: {
     width: '42%',
     minWidth: 110,
