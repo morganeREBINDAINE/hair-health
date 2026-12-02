@@ -870,104 +870,109 @@ export const DailyEntryForm: React.FC<DailyEntryFormProps> = ({ selectedDate, on
           }
           expanded={isExpanded('hair')}
           onToggle={() => toggleSection('hair')}>
-          <ToggleRow icon={ShowerHead} title="Lavage des cheveux" value={hairWashDone} onValueChange={setHairWashDone} />
-          {hairWashDone && (
-            <View style={styles.wrap}>
-              {SHAMPOO_OPTIONS.map((opt) => {
-                const selected = shampooType === opt.id;
-                return (
-                  <Chip
-                    key={opt.id}
-                    label={opt.label}
-                    icon={Droplets}
-                    selected={selected}
-                    onPress={() => setShampooType(selected ? null : opt.id)}
-                    style={!selected && styles.flatChip}
-                  />
-                );
-              })}
-            </View>
-          )}
-          {hairWashDone && (
+          <View style={styles.hairSections}>
             <View style={{ gap: 10 }}>
-              <Pressable
-                style={styles.itchRow}
-                onPress={handleItchDoneChange}
-                hitSlop={4}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: itchDone }}>
-                <View style={[styles.checkbox, itchDone && styles.checkboxActive]}>
-                  {itchDone && <Check size={14} color={Palette.onLime} strokeWidth={3} />}
+              <ToggleRow icon={ShowerHead} title="Lavage des cheveux" value={hairWashDone} onValueChange={setHairWashDone} />
+              {hairWashDone && (
+                <View style={styles.wrap}>
+                  {SHAMPOO_OPTIONS.map((opt) => {
+                    const selected = shampooType === opt.id;
+                    return (
+                      <Chip
+                        key={opt.id}
+                        label={opt.label}
+                        icon={Droplets}
+                        selected={selected}
+                        onPress={() => setShampooType(selected ? null : opt.id)}
+                        style={!selected && styles.flatChip}
+                      />
+                    );
+                  })}
                 </View>
-                <AppText variant="labelMd">Démangeaisons</AppText>
-              </Pressable>
-              {itchDone && (
-                <>
-                  <View style={styles.wrap}>
-                    {ITCH_MOMENT_OPTIONS.map((opt) => {
-                      const selected = itchMoments.includes(opt.id);
-                      return (
-                        <Chip
-                          key={opt.id}
-                          label={opt.label}
-                          icon={selected ? Check : Square}
-                          selected={selected}
-                          onPress={() => handleToggleItchMoment(opt.id)}
-                          style={!selected && styles.flatChip}
-                        />
-                      );
-                    })}
+              )}
+            </View>
+
+            {hairWashDone && (
+              <View style={{ gap: 10 }}>
+                <Pressable
+                  style={styles.itchRow}
+                  onPress={handleItchDoneChange}
+                  hitSlop={4}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: itchDone }}>
+                  <View style={[styles.checkbox, itchDone && styles.checkboxActive]}>
+                    {itchDone && <Check size={14} color={Palette.onLime} strokeWidth={3} />}
                   </View>
-                  {itchMomentsError && <FieldError text={itchMomentsError} />}
-                  {itchMoments.includes('apres') && (
+                  <AppText variant="labelMd">Démangeaisons</AppText>
+                </Pressable>
+                {itchDone && (
+                  <>
                     <View style={styles.wrap}>
-                      {ITCH_AFTER_DELAY_OPTIONS.map((opt) => {
-                        const selected = itchAfterDelay === opt.id;
+                      {ITCH_MOMENT_OPTIONS.map((opt) => {
+                        const selected = itchMoments.includes(opt.id);
                         return (
                           <Chip
                             key={opt.id}
                             label={opt.label}
-                            icon={Clock}
+                            icon={selected ? Check : Square}
                             selected={selected}
-                            onPress={() => setItchAfterDelay(selected ? null : opt.id)}
+                            onPress={() => handleToggleItchMoment(opt.id)}
                             style={!selected && styles.flatChip}
                           />
                         );
                       })}
                     </View>
-                  )}
-                  {itchDelayError && <FieldError text={itchDelayError} />}
-                </>
-              )}
+                    {itchMomentsError && <FieldError text={itchMomentsError} />}
+                    {itchMoments.includes('apres') && (
+                      <View style={styles.wrap}>
+                        {ITCH_AFTER_DELAY_OPTIONS.map((opt) => {
+                          const selected = itchAfterDelay === opt.id;
+                          return (
+                            <Chip
+                              key={opt.id}
+                              label={opt.label}
+                              icon={Clock}
+                              selected={selected}
+                              onPress={() => setItchAfterDelay(selected ? null : opt.id)}
+                              style={!selected && styles.flatChip}
+                            />
+                          );
+                        })}
+                      </View>
+                    )}
+                    {itchDelayError && <FieldError text={itchDelayError} />}
+                  </>
+                )}
+              </View>
+            )}
+
+            <View style={{ gap: 10 }}>
+              <AppText variant="labelMd">Chute au réveil pré-douche + brossage</AppText>
+              <TextInput
+                style={[inputStyle, styles.input]}
+                keyboardType="number-pad"
+                value={hairLossAmount}
+                onChangeText={setHairLossAmount}
+                placeholder="Nombre estimé, ex : 35"
+                placeholderTextColor={Palette.textMuted}
+              />
+              {hairLossError && <FieldError text={hairLossError} />}
             </View>
-          )}
 
-          <View style={{ gap: 10 }}>
-            <AppText variant="labelMd">Chute au réveil pré-douche + brossage</AppText>
-            <TextInput
-              style={[inputStyle, styles.input]}
-              keyboardType="number-pad"
-              value={hairLossAmount}
-              onChangeText={setHairLossAmount}
-              placeholder="Nombre estimé, ex : 35"
-              placeholderTextColor={Palette.textMuted}
+            <View style={styles.tilesRow}>
+              <SwitchTile icon={Leaf} label="Soin henné" value={hennaDone} onValueChange={setHennaDone} />
+              <SwitchTile icon={Scissors} label="Coupe de cheveux" value={haircutDone} onValueChange={setHaircutDone} />
+            </View>
+
+            <NoteField
+              label="Note"
+              value={hairNote}
+              onChangeText={setHairNote}
+              placeholder="Observations, soins… (facultatif)"
+              maxLength={SECTION_NOTE_MAX_LENGTH}
+              error={hairNoteError}
             />
-            {hairLossError && <FieldError text={hairLossError} />}
           </View>
-
-          <View style={styles.tilesRow}>
-            <SwitchTile icon={Leaf} label="Soin henné" value={hennaDone} onValueChange={setHennaDone} />
-            <SwitchTile icon={Scissors} label="Coupe de cheveux" value={haircutDone} onValueChange={setHaircutDone} />
-          </View>
-
-          <NoteField
-            label="Note"
-            value={hairNote}
-            onChangeText={setHairNote}
-            placeholder="Observations, soins… (facultatif)"
-            maxLength={SECTION_NOTE_MAX_LENGTH}
-            error={hairNoteError}
-          />
         </CollapsibleCard>
 
         {!cycleCardVisible && (
@@ -1127,6 +1132,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   checkboxActive: { backgroundColor: Palette.lime, borderColor: Palette.lime },
+  hairSections: { gap: 24 },
   itchRow: { flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'flex-start' },
   dosageInput: {
     width: '42%',
