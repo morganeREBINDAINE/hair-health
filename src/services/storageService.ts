@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { CheckupPanel, DailyLog, DailyMedicationItem, ExamCatalog, ExamCategory, ExamDefinition, FatigueLevel, ItchAfterDelay, ItchMoment, LabMarkerDefinition, LabTest, MedicalExam, MedicationDefinition, Pathology, PlannedCheckup, ShampooType, TreatmentPlan } from '../types';
+import { Image } from 'expo-image';
+import { CheckupPanel, DailyLog, DailyMedicationItem, ExamCatalog, ExamCategory, ExamDefinition, FatigueLevel, HairPhotoAngle, HairPhotoChanges, HairPhotoSet, ItchAfterDelay, ItchMoment, LabMarkerDefinition, LabTest, MedicalExam, MedicationDefinition, Pathology, PlannedCheckup, ShampooType, TreatmentPlan } from '../types';
+import { isNetworkError } from '../lib/errors';
 import { supabase } from '../lib/supabase';
 
 const KEYS = {
@@ -14,6 +16,7 @@ const KEYS = {
   CHECKUP_PANELS: '@hair_tracker_checkup_panels',
   EXAM_CATEGORIES: '@hair_tracker_exam_categories',
   EXAM_DEFINITIONS: '@hair_tracker_exam_definitions',
+  HAIR_PHOTO_SETS: '@hair_tracker_hair_photo_sets',
 };
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' });
@@ -21,6 +24,47 @@ const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompar
 const byTitle = (a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title, 'fr');
 
 const EXAM_PHOTOS_BUCKET = 'exam-photos';
+const HAIR_PHOTOS_BUCKET = 'hair-photos';
+
+const byMonthDesc = (a: HairPhotoSet, b: HairPhotoSet) => b.month.localeCompare(a.month);
+
+function mapHairPhotoRow(row: any): HairPhotoSet {
+  return {
+    id: row.id,
+    month: row.month,
+    takenOn: row.taken_on,
+    photos: {
+      right_side: row.right_side_path ?? null,
+      left_side: row.left_side_path ?? null,
+      right_temple: row.right_temple_path ?? null,
+      left_temple: row.left_temple_path ?? null,
+      back: row.back_path ?? null,
+    },
+  };
+}
+
+/** État réel d'une série dans le cloud ; null si elle n'existe pas. */
+async function fetchHairPhotoSet(userId: string, month: string): Promise<HairPhotoSet | null> {
+  const { data, error } = await supabase
+    .from('hair_photo_sets')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('month', month)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? mapHairPhotoRow(data) : null;
+}
+
+/** Nettoyage de fichiers devenus inutiles : un échec est journalisé sans annuler l'opération principale. */
+async function removeHairPhotoFiles(paths: string[]): Promise<void> {
+  if (paths.length === 0) return;
+  try {
+    const { error } = await supabase.storage.from(HAIR_PHOTOS_BUCKET).remove(paths);
+    if (error) throw error;
+  } catch (e) {
+    console.warn('[storage] photos cheveux non supprimées', e);
+  }
+}
 
 function toRecheckMonths(raw: unknown): 6 | 12 | null {
   return raw === 6 || raw === 12 ? raw : null;
@@ -240,6 +284,18 @@ export const StorageService = {
   /** URL temporaire (1 h) pour afficher une photo du bucket privé. */
   async getExamPhotoUrl(path: string): Promise<string> {
     const { data, error } = await supabase.storage.from(EXAM_PHOTOS_BUCKET).createSignedUrl(path, 3600);
+    if (error || !data) throw error ?? new Error('URL de photo indisponible');
+    return data.signedUrl;
+  },
+
+  /** Séries de photos des cheveux, la plus récente en premier. */
+  async getHairPhotoSets(): Promise<HairPhotoSet[]> {
+    return (await readCachedList<HairPhotoSet>(KEYS.HAIR_PHOTO_SETS)).sort(byMonthDesc);
+  },
+
+  /** URL temporaire (1 h) d'une photo des cheveux. */
+  async getHairPhotoUrl(path: string): Promise<string> {
+    const { data, error } = await supabase.storage.from(HAIR_PHOTOS_BUCKET).createSignedUrl(path, 3600);
     if (error || !data) throw error ?? new Error('URL de photo indisponible');
     return data.signedUrl;
   },
@@ -987,6 +1043,105 @@ export const StorageService = {
     return updated;
   },
 
+  /**
+   * Crée ou complète la série de photos d'un mois. Les photos de `changes` sont déjà compressées (WebP).
+   * En cas d'échec, les fichiers envoyés sont retirés et la série reste inchangée.
+   */
+  async saveHairPhotoSet(month: string, takenOn: string, changes: HairPhotoChanges): Promise<HairPhotoSet[]> {
+    const userId = await getCurrentUserId();
+    if (!userId) throw new Error('Non authentifié');
+
+    // On repart de l'état du cloud : le cache peut être en retard sur un autre appareil
+    const previous = await fetchHairPhotoSet(userId, month);
+    const photos: HairPhotoSet['photos'] = previous
+      ? { ...previous.photos }
+      : { right_side: null, left_side: null, right_temple: null, left_temple: null, back: null };
+
+    const uploads: { path: string; uri: string }[] = [];
+    for (const [angle, uri] of Object.entries(changes) as [HairPhotoAngle, string | null][]) {
+      const path = uri ? `${userId}/${month}/${angle}-${Date.now()}.webp` : null;
+      if (uri && path) uploads.push({ path, uri });
+      photos[angle] = path;
+    }
+    const uploadedPaths = uploads.map((u) => u.path);
+
+    // allSettled : tous les envois sont terminés avant un éventuel nettoyage
+    const results = await Promise.allSettled(
+      uploads.map(async ({ path, uri }) => {
+        const body = await (await fetch(uri)).arrayBuffer();
+        const { error } = await supabase.storage
+          .from(HAIR_PHOTOS_BUCKET)
+          .upload(path, body, { contentType: 'image/webp' });
+        if (error) throw error;
+      }),
+    );
+    const failure = results.find((r) => r.status === 'rejected');
+    if (failure) {
+      await removeHairPhotoFiles(uploadedPaths);
+      throw failure.reason;
+    }
+
+    const { data, error } = await supabase.from('hair_photo_sets').upsert({
+      user_id: userId,
+      month,
+      taken_on: previous?.takenOn ?? takenOn,
+      right_side_path: photos.right_side,
+      left_side_path: photos.left_side,
+      right_temple_path: photos.right_temple,
+      left_temple_path: photos.left_temple,
+      back_path: photos.back,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'user_id,month' }).select('*').single();
+
+    let saved: HairPhotoSet;
+    if (!error && data) {
+      saved = mapHairPhotoRow(data);
+    } else {
+      const failed = error ?? new Error('Photos non enregistrées');
+      // Réponse perdue : on vérifie l'état réel. Si la vérification échoue aussi, aucun fichier
+      // n'est supprimé, car la série enregistrée pourrait y faire référence.
+      let actual: HairPhotoSet | null;
+      try {
+        actual = await fetchHairPhotoSet(userId, month);
+      } catch (e) {
+        console.warn('[storage] état de la série photo non vérifié', e);
+        throw failed;
+      }
+      const current = actual?.photos;
+      if (!actual || !(Object.keys(photos) as HairPhotoAngle[]).every((angle) => current?.[angle] === photos[angle])) {
+        await removeHairPhotoFiles(uploadedPaths);
+        throw failed;
+      }
+      saved = actual;
+    }
+
+    // Anciennes photos remplacées ou retirées
+    const kept = Object.values(photos);
+    await removeHairPhotoFiles(
+      Object.values(previous?.photos ?? {}).filter((p): p is string => p !== null && !kept.includes(p)),
+    );
+
+    const updated = [...(await this.getHairPhotoSets()).filter((s) => s.month !== month), saved].sort(byMonthDesc);
+    await AsyncStorage.setItem(KEYS.HAIR_PHOTO_SETS, JSON.stringify(updated));
+    return updated;
+  },
+
+  async deleteHairPhotoSet(month: string): Promise<HairPhotoSet[]> {
+    const userId = await getCurrentUserId();
+    if (!userId) throw new Error('Non authentifié');
+
+    const actual = await fetchHairPhotoSet(userId, month);
+    const { error } = await supabase.from('hair_photo_sets').delete().eq('user_id', userId).eq('month', month);
+    // Réponse perdue : la suppression n'est confirmée que si la série a bien disparu du cloud
+    if (error && (!isNetworkError(error) || (await fetchHairPhotoSet(userId, month)) !== null)) throw error;
+
+    await removeHairPhotoFiles(Object.values(actual?.photos ?? {}).filter((p): p is string => p !== null));
+
+    const updated = (await this.getHairPhotoSets()).filter((s) => s.month !== month);
+    await AsyncStorage.setItem(KEYS.HAIR_PHOTO_SETS, JSON.stringify(updated));
+    return updated;
+  },
+
   // --- Synchronisation complète depuis le cloud (appelée à la connexion) ---
   async syncFromCloud(userId: string): Promise<{ synced: number }> {
     let synced = 0;
@@ -1217,10 +1372,22 @@ export const StorageService = {
     await AsyncStorage.setItem(KEYS.CHECKUP_PANELS, JSON.stringify(panels));
     synced += panels.length;
 
+    // ── 10. Séries de photos des cheveux ──
+    const { data: cloudPhotoSets, error: photoSetsError } = await supabase
+      .from('hair_photo_sets')
+      .select('*')
+      .eq('user_id', userId);
+    if (photoSetsError) throw photoSetsError;
+    const photoSets = (cloudPhotoSets ?? []).map(mapHairPhotoRow).sort(byMonthDesc);
+    await AsyncStorage.setItem(KEYS.HAIR_PHOTO_SETS, JSON.stringify(photoSets));
+    synced += photoSets.length;
+
     return { synced };
   },
 
   async clearCache(): Promise<void> {
     await AsyncStorage.multiRemove(Object.values(KEYS));
+    // Les photos gardées sur l'appareil ne doivent pas rester accessibles après la déconnexion
+    await Promise.all([Image.clearMemoryCache(), Image.clearDiskCache()]);
   },
 };

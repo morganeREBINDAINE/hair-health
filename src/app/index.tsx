@@ -7,6 +7,8 @@ import { PlanningSheet } from '../components/analyses/Planning';
 import { CycleRow } from '../components/home/CycleRow';
 import { DashboardSkeleton } from '../components/home/DashboardSkeleton';
 import { EndPeriodSheet } from '../components/home/EndPeriodSheet';
+import { HairPhotosSheet } from '../components/hairPhotos/HairPhotosSheet';
+import { HairPhotosSection } from '../components/home/HairPhotosSection';
 import { HairLossCard } from '../components/home/HairLossCard';
 import { KeyMetrics } from '../components/home/KeyMetrics';
 import { MarkersToCheckSection } from '../components/home/MarkersToCheckSection';
@@ -19,12 +21,13 @@ import { getCycleStatus, getPeriods, predictNextPeriod } from '../lib/cycle';
 import { anxietyTrend, findLastConflict, hairLossSummary, markersToCheck, plannedAgenda, sleepWeek } from '../lib/dashboard';
 import { longDay, todayIso } from '../lib/dates';
 import { actionError } from '../lib/errors';
+import { monthOf } from '../lib/hairPhotos';
 import { computeRecheckReminders } from '../lib/labStatus';
 import { SyncEvent, useInitialSyncing } from '../lib/syncEvent';
 import { SyncBanner } from '../components/home/SyncBanner';
 import { Toast } from '../lib/toast';
 import { StorageService } from '../services/storageService';
-import { CheckupKind, DailyLog, ExamCatalog, LabMarkerDefinition, LabTest, MedicalExam, PlannedCheckup } from '../types';
+import { CheckupKind, DailyLog, ExamCatalog, HairPhotoSet, LabMarkerDefinition, LabTest, MedicalExam, PlannedCheckup } from '../types';
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -36,6 +39,9 @@ export default function DashboardScreen() {
   const [checkups, setCheckups] = useState<PlannedCheckup[]>([]);
   const [exams, setExams] = useState<MedicalExam[]>([]);
   const [examCatalog, setExamCatalog] = useState<ExamCatalog>({ categories: [], definitions: [] });
+  const [photoSets, setPhotoSets] = useState<HairPhotoSet[]>([]);
+  // Fenêtre d'ajout des photos du mois ; `session` sert de key au formulaire
+  const [addingPhotos, setAddingPhotos] = useState<{ month: string; session: number } | null>(null);
   const initialSyncing = useInitialSyncing();
   // Rendez-vous en cours de saisie (« C'est fait ») ; `session` sert de key au formulaire
   const [completing, setCompleting] = useState<{ item: PlannedCheckup; session: number } | null>(null);
@@ -48,13 +54,14 @@ export default function DashboardScreen() {
   const loadData = useCallback(async () => {
     try {
       // Tout est lu avant la mise à jour de l'état : le dashboard s'affiche en une seule fois, déjà rempli
-      const [all, tests, markers, planned, examList, catalog] = await Promise.all([
+      const [all, tests, markers, planned, examList, catalog, hairPhotos] = await Promise.all([
         StorageService.getAllDailyLogs(),
         StorageService.getLabTests(),
         StorageService.getLabMarkers(),
         StorageService.getPlannedCheckups(),
         StorageService.getMedicalExams(),
         StorageService.getExamCatalog(),
+        StorageService.getHairPhotoSets(),
       ]);
       setLogs(Object.values(all).sort((a, b) => a.date.localeCompare(b.date)));
       setLabTests(tests);
@@ -62,6 +69,7 @@ export default function DashboardScreen() {
       setCheckups(planned);
       setExams(examList);
       setExamCatalog(catalog);
+      setPhotoSets(hairPhotos);
     } catch (e) {
       console.error('Erreur chargement dashboard:', e);
       Toast.error("Impossible de charger l'accueil");
@@ -178,6 +186,13 @@ export default function DashboardScreen() {
           onOpenMarker={(id) => router.push({ pathname: '/marker/[id]', params: { id } })}
           onPlan={(marker) => setPlanning((p) => ({ session: (p?.session ?? 0) + 1, codes: [marker.code] }))}
         />
+
+        <HairPhotosSection
+          sets={photoSets}
+          today={today}
+          onAdd={() => setAddingPhotos((p) => ({ month: monthOf(today), session: (p?.session ?? 0) + 1 }))}
+          onOpen={(set) => router.push({ pathname: '/hair-photos/[month]', params: { month: set.month } })}
+        />
       </ScrollView>
 
       {endPeriodSession !== null && cycleStatus.kind === 'ongoing' && (
@@ -187,6 +202,15 @@ export default function DashboardScreen() {
           onClose={() => setEndPeriodSession(null)}
           period={cycleStatus.period}
           onSave={saveEndPeriod}
+        />
+      )}
+      {addingPhotos && (
+        <HairPhotosSheet
+          key={addingPhotos.session}
+          month={addingPhotos.month}
+          existing={photoSets.find((s) => s.month === addingPhotos.month) ?? null}
+          onClose={() => setAddingPhotos(null)}
+          onSetsChange={setPhotoSets}
         />
       )}
       {planning && (

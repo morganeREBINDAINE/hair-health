@@ -403,6 +403,11 @@ function AppRoot() {
         name="checkup-panel/[id]"
         options={{ href: null, headerShown: false }}
       />
+      {/* Route cachée : photos d'un mois, ouvertes depuis l'accueil */}
+      <Tabs.Screen
+        name="hair-photos/[month]"
+        options={{ href: null, headerShown: false }}
+      />
       {/* Route cachée : pas d'onglet, juste une page de callback OAuth */}
       <Tabs.Screen
         name="auth/callback"

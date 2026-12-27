@@ -196,6 +196,22 @@ export interface MedicalExam {
   updatedAt?: string;
 }
 
+/** Angles photographiés chaque mois pour suivre l'évolution des cheveux. */
+export type HairPhotoAngle = 'right_side' | 'left_side' | 'right_temple' | 'left_temple' | 'back';
+
+/** Série mensuelle de photos des cheveux (une seule par mois). */
+export interface HairPhotoSet {
+  id: string;
+  /** 1er jour du mois suivi, YYYY-MM-01. */
+  month: string;
+  takenOn: string; // YYYY-MM-DD
+  /** Chemins dans le bucket privé « hair-photos » ; null si la photo manque. */
+  photos: Record<HairPhotoAngle, string | null>;
+}
+
+/** Modifications d'une série : URI locale d'une nouvelle photo, ou null pour retirer l'existante. */
+export type HairPhotoChanges = Partial<Record<HairPhotoAngle, string | null>>;
+
 /** Analyses associées à une pathologie ou à un bilan : molécules (par code) et examens (par libellé). */
 export interface LinkedAnalyses {
   markerCodes: string[];
