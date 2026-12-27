@@ -18,6 +18,7 @@ import { House, CalendarDays, Plus, FlaskConical, Settings } from 'lucide-react-
 import type { Session } from '@supabase/supabase-js';
 import { StorageService } from '../services/storageService';
 import { supabase, createSessionFromUrl } from '../lib/supabase';
+import { signOutFromGoogle } from '../lib/googleSignIn';
 import { Toast } from '../lib/toast';
 import { SyncEvent } from '../lib/syncEvent';
 import { syncFromCloud } from '../lib/cloudSync';
@@ -265,6 +266,7 @@ function AppRoot() {
       if (event === 'SIGNED_OUT') {
         SyncEvent.reset();
         StorageService.clearCache().catch(console.warn);
+        signOutFromGoogle().catch(console.warn);
       }
 
       if (newSession?.user && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED')) {

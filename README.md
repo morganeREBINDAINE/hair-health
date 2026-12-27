@@ -75,5 +75,14 @@ npx expo start
    ```env
    EXPO_PUBLIC_SUPABASE_URL=https://votre-projet.supabase.co
    EXPO_PUBLIC_SUPABASE_ANON_KEY=votre-cle-anon
+   EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=votre-id-client-web.apps.googleusercontent.com
    ```
    *(Vous pouvez également renseigner ces clés directement dans l'onglet **Export & Compte** de l'application sans recompiler).*
+
+### Pop-up de connexion Google (Android)
+
+La pop-up native demande un build Android (`eas build`). Expo Go et iOS passent par le navigateur.
+
+1. Récupérez le SHA-1 de signature avec `npx eas-cli@latest credentials`.
+2. Dans **Google Cloud Console > Identifiants**, dans le même projet que l'ID client Web, créez un ID client OAuth **Android** avec le package `com.mrebindaine.hairhealthtracker` et ce SHA-1. Créez-en un par SHA-1 (keystore EAS, et signature Google Play si l'app y est publiée).
+3. Renseignez l'ID client **Web** (pas l'ID Android) dans `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, dans `.env` et dans les variables d'environnement EAS. Il doit aussi figurer dans les Client IDs du provider Google de Supabase.

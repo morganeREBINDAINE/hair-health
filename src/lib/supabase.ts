@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, isAuthRetryableFetchError } from '@supabase/supabase-js';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import { Platform } from 'react-native';
+import { isNativeGoogleSignInAvailable, requestGoogleIdToken } from './googleSignIn';
 
 if (Platform.OS !== 'web') {
   WebBrowser.maybeCompleteAuthSession();
@@ -74,7 +75,19 @@ export const signInWithGoogle = async () => {
       return { success: true };
     }
 
-    // Natif (iOS / Android) : deep link via expo-web-browser
+    // Android : pop-up Google native par-dessus l'app
+    if (isNativeGoogleSignInAvailable()) {
+      const google = await requestGoogleIdToken();
+      if (google.type === 'cancelled') return { success: false };
+      const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token: google.idToken });
+      if (isAuthRetryableFetchError(error)) {
+        throw new Error('Serveur injoignable. Vérifie ta connexion internet et réessaie.');
+      }
+      if (error) throw error;
+      return { success: true };
+    }
+
+    // iOS et Expo Go : deep link via expo-web-browser
     const redirectUrl = Linking.createURL('auth/callback');
     console.log('[OAuth] redirectUrl =', redirectUrl);
     const { data, error } = await supabase.auth.signInWithOAuth({
