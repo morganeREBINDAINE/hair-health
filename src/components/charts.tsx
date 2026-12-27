@@ -7,44 +7,91 @@ import { AppText } from './ui';
 
 // Graphiques légers en SVG (react-native-gifted-charts plante sur le web).
 
-/** Barres pilule verticales — une par point, en rouge les jours de règles, avec légende optionnelle. */
+const BAR_LABEL_HEIGHT = 14;
+const BAR_GAP = 6;
+
+export type PillBar = {
+  key: string;
+  /** null : aucune donnée, l'emplacement reste vide. */
+  value: number | null;
+  /** Repère sous la barre ; absent = pas de repère. */
+  label?: string;
+  menstrual?: boolean;
+  accessibilityLabel?: string;
+};
+
+/** Barres pilule verticales, en rouge les jours de règles, avec ligne de moyenne et légende. */
 export function PillBarChart({
   data,
   height = 150,
-  legend,
+  average,
+  showValues = true,
+  menstrualLegend = true,
 }: {
-  data: { value: number; label: string; menstrual?: boolean }[];
+  data: PillBar[];
   height?: number;
-  legend?: boolean;
+  /** Trace une ligne pointillée à cette valeur. */
+  average?: number | null;
+  /** Affiche la valeur au-dessus de chaque barre (à désactiver quand les barres sont nombreuses). */
+  showValues?: boolean;
+  menstrualLegend?: boolean;
 }) {
-  const max = Math.max(...data.map((d) => d.value), 1);
+  const max = Math.max(...data.map((d) => d.value ?? 0), 1);
   return (
     <View style={{ gap: 12 }}>
-      <View style={[styles.bars, { height: height + 40 }]}>
-        {data.map((d, i) => {
-          const h = Math.max(18, (d.value / max) * height);
-          return (
-            <View key={`${d.label}-${i}`} style={styles.barCol}>
-              <AppText variant="labelSm" color={d.menstrual ? Palette.menstrualDeep : Palette.textVariant}>
-                {formatDecimal(d.value)}
+      <View style={styles.bars}>
+        {data.map((d) => (
+          <View key={d.key} style={styles.barCol} accessible accessibilityLabel={d.accessibilityLabel}>
+            {showValues && d.value !== null && (
+              <AppText variant="labelSm" color={d.menstrual ? Palette.menstrualDeep : Palette.textVariant} numberOfLines={1}>
+                {formatDecimal(Math.round(d.value))}
               </AppText>
-              <View
-                style={[styles.bar, { height: h, backgroundColor: d.menstrual ? Palette.menstrual : Palette.lime }]}
-              />
-              <AppText variant="labelSm" color={Palette.textMuted} style={{ fontSize: 9 }}>
-                {d.label}
-              </AppText>
-            </View>
-          );
-        })}
+            )}
+            <View
+              style={[
+                styles.bar,
+                {
+                  height: d.value === null ? 0 : Math.max(4, (d.value / max) * height),
+                  backgroundColor: d.menstrual ? Palette.menstrual : Palette.lime,
+                },
+              ]}
+            />
+            <AppText variant="labelSm" color={Palette.textMuted} style={styles.barLabel} numberOfLines={1}>
+              {d.label ?? ''}
+            </AppText>
+          </View>
+        ))}
+        {average != null && (
+          <View style={[styles.averageLine, { bottom: BAR_LABEL_HEIGHT + BAR_GAP + (average / max) * height - 1 }]}>
+            <DashedLine width="100%" />
+          </View>
+        )}
       </View>
-      {legend && (
-        <View style={styles.legend}>
-          <LegendItem color={Palette.lime} label="Jour normal" />
-          <LegendItem color={Palette.menstrual} label="Jour de règles" />
-        </View>
-      )}
+      <View style={styles.legend}>
+        {menstrualLegend && (
+          <>
+            <LegendItem color={Palette.lime} label="Jour normal" />
+            <LegendItem color={Palette.menstrual} label="Jour de règles" />
+          </>
+        )}
+        {average != null && (
+          <View style={styles.legendItem}>
+            <DashedLine width={16} />
+            <AppText variant="labelSm" color={Palette.textVariant}>
+              Moyenne
+            </AppText>
+          </View>
+        )}
+      </View>
     </View>
+  );
+}
+
+function DashedLine({ width }: { width: number | `${number}%` }) {
+  return (
+    <Svg width={width} height={2}>
+      <Line x1="0" x2="100%" y1="1" y2="1" stroke={Palette.primary} strokeWidth={1.5} strokeDasharray="5 4" />
+    </Svg>
   );
 }
 
@@ -247,9 +294,12 @@ export function TimeSeriesChart({
 
 const styles = StyleSheet.create({
   yTick: { position: 'absolute', left: 0, fontSize: 10, textAlign: 'right' },
-  bars: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-around' },
-  barCol: { alignItems: 'center', gap: 6, flex: 1 },
-  bar: { width: 18, borderRadius: 9 },
+  bars: { flexDirection: 'row', alignItems: 'flex-end' },
+  barCol: { alignItems: 'center', gap: BAR_GAP, flex: 1 },
+  bar: { width: '70%', maxWidth: 18, borderRadius: 9 },
+  // Plus large que les colonnes étroites : le repère déborde, centré sous sa barre
+  barLabel: { width: 36, height: BAR_LABEL_HEIGHT, fontSize: 9, textAlign: 'center' },
+  averageLine: { position: 'absolute', left: 0, right: 0, pointerEvents: 'none' },
   axis: { flexDirection: 'row', justifyContent: 'space-between' },
   legend: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 16 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },

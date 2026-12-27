@@ -16,7 +16,7 @@ import { AnxietyCard } from '../components/home/AnxietyCard';
 import { AppText, ScreenHeader } from '../components/ui';
 import { DockClearance, MaxContentWidth, Palette, Spacing } from '../constants/theme';
 import { getCycleStatus, getPeriods, predictNextPeriod } from '../lib/cycle';
-import { anxietyTrend, findLastConflict, hairChartPoints, hairLossSummary, markersToCheck, plannedAgenda, sleepWeek } from '../lib/dashboard';
+import { anxietyTrend, findLastConflict, hairLossSummary, markersToCheck, plannedAgenda, sleepWeek } from '../lib/dashboard';
 import { longDay, todayIso } from '../lib/dates';
 import { actionError } from '../lib/errors';
 import { computeRecheckReminders } from '../lib/labStatus';
@@ -157,7 +157,7 @@ export default function DashboardScreen() {
           onEndPeriod={() => setEndPeriodSession((n) => (n ?? 0) + 1)}
         />
 
-        <HairLossCard points={hairChartPoints(logs)} />
+        <HairLossCard logs={logs} today={today} />
 
         <AnxietyCard trend={anxietyTrend(logs, today)} today={today} />
 

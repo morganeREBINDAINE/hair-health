@@ -9,9 +9,6 @@ import type { RecheckReminder } from './labStatus';
 /** Horizon des rendez-vous planifiés et des molécules à contrôler affichés sur l'accueil. */
 export const HOME_HORIZON_DAYS = 30;
 
-/** Nombre de saisies de chute affichées dans le graphique. */
-export const HAIR_CHART_POINTS = 8;
-
 export const average = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
 /** Journaux compris entre `from` et `to` inclus. */
@@ -43,18 +40,61 @@ export function hairLossSummary(logs: DailyLog[], today: string): HairLossSummar
   };
 }
 
-export type HairChartPoint = { value: number; label: string; menstrual: boolean };
+/** Périodes proposées dans la carte « Perte de cheveux », en jours. */
+export type HairLossRange = 7 | 30 | 90;
 
-/** Dernières estimations de chute (journaux triés par date croissante). */
-export function hairChartPoints(logs: DailyLog[], count = HAIR_CHART_POINTS): HairChartPoint[] {
-  return logs
-    .filter((l) => l.hairLossAmount != null)
-    .slice(-count)
-    .map((l) => ({
-      value: l.hairLossAmount as number,
-      label: `${l.date.slice(8)}/${l.date.slice(5, 7)}`,
-      menstrual: hasFlow(l),
-    }));
+export type HairChartPoint = {
+  /** Jour affiché, ou premier jour de la semaine en vue hebdomadaire. */
+  date: string;
+  /** Dernier jour couvert par la barre (égal à `date` en vue quotidienne). */
+  endDate: string;
+  /** Estimation du jour ou moyenne de la semaine ; null si rien n'est noté. */
+  value: number | null;
+  menstrual: boolean;
+};
+
+export type HairLossStats = {
+  /** Du plus ancien au plus récent : une barre par jour, ou par semaine sur 90 jours. */
+  points: HairChartPoint[];
+  weekly: boolean;
+  /** Moyenne, minimum et maximum des jours notés ; null si aucune saisie. */
+  avg: number | null;
+  min: number | null;
+  max: number | null;
+  /** Nombre de jours notés sur la période. */
+  days: number;
+};
+
+/** Statistiques de chute sur les `range` derniers jours, aujourd'hui compris. */
+export function hairLossStats(logs: DailyLog[], today: string, range: HairLossRange): HairLossStats {
+  const from = shiftIso(today, 1 - range);
+  const period = between(logs, from, today);
+  const noted = values(period, (l) => l.hairLossAmount);
+  const weekly = range === 90;
+  const step = weekly ? 7 : 1;
+
+  // Découpage depuis aujourd'hui : la semaine la plus ancienne peut être incomplète
+  const points = Array.from({ length: Math.ceil(range / step) }, (_, i) => {
+    const endDate = shiftIso(today, -i * step);
+    const start = shiftIso(endDate, 1 - step);
+    const date = start < from ? from : start;
+    const slice = between(period, date, endDate);
+    return {
+      date,
+      endDate,
+      value: average(values(slice, (l) => l.hairLossAmount)),
+      menstrual: !weekly && slice.some(hasFlow),
+    };
+  }).reverse();
+
+  return {
+    points,
+    weekly,
+    avg: average(noted),
+    min: noted.length ? Math.min(...noted) : null,
+    max: noted.length ? Math.max(...noted) : null,
+    days: noted.length,
+  };
 }
 
 // ─── Disputes ───────────────────────────────────────────────────────────────
@@ -114,25 +154,33 @@ export function sleepWeek(logs: DailyLog[], today: string): SleepWeek {
 
 // ─── Anxiété ────────────────────────────────────────────────────────────────
 
-/** Nombre de jours affichés dans le suivi de l'anxiété de l'accueil. */
+/** Nombre de jours visibles sans défiler dans le suivi de l'anxiété, et base de la moyenne. */
 export const ANXIETY_DAYS = 14;
 
-export type AnxietyDay = { date: string; label: string; score: number | null };
+export type AnxietyDay = { date: string; score: number | null };
 
 export type AnxietyTrend = {
-  /** Les `ANXIETY_DAYS` derniers jours, aujourd'hui compris (score noté dans le journal, 0 à 10). */
+  /**
+   * D'aujourd'hui jusqu'au premier jour noté (au moins `ANXIETY_DAYS` jours), du plus récent au plus ancien.
+   * Vide si aucun score n'a jamais été noté.
+   */
   days: AnxietyDay[];
-  /** Score moyen sur les jours notés de la période. */
+  /** Score moyen sur les jours notés des `ANXIETY_DAYS` derniers jours. */
   avg: number | null;
 };
 
-export function anxietyTrend(logs: DailyLog[], today: string, count = ANXIETY_DAYS): AnxietyTrend {
+export function anxietyTrend(logs: DailyLog[], today: string): AnxietyTrend {
+  const first = logs.find((l) => l.anxietyScore != null && l.date <= today);
+  if (!first) return { days: [], avg: null };
+
   const byDate = new Map(logs.map((l) => [l.date, l]));
+  const count = Math.max(ANXIETY_DAYS, daysBetween(first.date, today) + 1);
   const days = Array.from({ length: count }, (_, i) => {
-    const date = shiftIso(today, i - (count - 1));
-    return { date, label: date.slice(8), score: byDate.get(date)?.anxietyScore ?? null };
+    const date = shiftIso(today, -i);
+    return { date, score: byDate.get(date)?.anxietyScore ?? null };
   });
-  return { days, avg: average(days.flatMap((d) => (d.score === null ? [] : [d.score]))) };
+  const recent = between(logs, shiftIso(today, 1 - ANXIETY_DAYS), today);
+  return { days, avg: average(values(recent, (l) => l.anxietyScore)) };
 }
 
 // ─── Rendez-vous planifiés ──────────────────────────────────────────────────

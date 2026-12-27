@@ -1,8 +1,9 @@
 import { Brain } from 'lucide-react-native';
-import { StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { FlatList, StyleSheet, View } from 'react-native';
 import { Palette, Type } from '../../constants/theme';
-import type { AnxietyTrend } from '../../lib/dashboard';
-import { frDate } from '../../lib/dates';
+import { ANXIETY_DAYS, type AnxietyDay, type AnxietyTrend } from '../../lib/dashboard';
+import { dayNum, frDate, monthShort } from '../../lib/dates';
 import { AppText, Badge, Card, SectionHeader } from '../ui';
 import { EmptyHint } from './shared';
 
@@ -20,10 +21,12 @@ const levelOf = (score: number) => LEVELS.find((l) => score <= l.max) ?? LEVELS[
 
 const formatScore = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
 
-/** Anxiété des derniers jours : une barre par jour (score de 0 à 10) et moyenne de la période. */
+/** Anxiété : une barre par jour (score de 0 à 10), défilable vers le passé, et moyenne des derniers jours. */
 export function AnxietyCard({ trend, today }: { trend: AnxietyTrend; today: string }) {
   const { days, avg } = trend;
-  const noted = days.filter((d) => d.score !== null).length;
+  // Largeur mesurée : `ANXIETY_DAYS` barres remplissent exactement la carte
+  const [width, setWidth] = useState(0);
+  const dayWidth = width / ANXIETY_DAYS;
 
   return (
     <Card style={{ gap: 16 }}>
@@ -32,38 +35,35 @@ export function AnxietyCard({ trend, today }: { trend: AnxietyTrend; today: stri
         iconColor={Palette.amber}
         iconBg={Palette.amberSoft}
         title="Mon anxiété"
-        subtitle={`Score de 0 à 10 · ${days.length} derniers jours`}
-        right={avg !== null ? <Badge label={`Moy. ${formatScore(avg)}/10`} tone={levelOf(avg).max > 6 ? 'coral' : 'neutral'} /> : undefined}
+        subtitle="Score de 0 à 10"
+        right={avg !== null ? <Badge label={`Moy. ${ANXIETY_DAYS} j : ${formatScore(avg)}`} tone={levelOf(avg).max > 6 ? 'coral' : 'neutral'} /> : undefined}
       />
 
-      {noted === 0 ? (
+      {days.length === 0 ? (
         <EmptyHint text="Note ton anxiété dans le journal pour suivre son évolution." />
       ) : (
         <>
-          <View style={styles.bars}>
-            {days.map((d) => {
-              const isToday = d.date === today;
-              const h = d.score === null ? 0 : MIN_BAR + (d.score / 10) * (BARS_HEIGHT - MIN_BAR);
-              return (
-                <View
-                  key={d.date}
-                  style={styles.barCol}
-                  accessible
-                  accessibilityLabel={`${frDate(d.date)}${isToday ? ", aujourd'hui" : ''} : ${
-                    d.score !== null ? `${d.score} sur 10` : 'non noté'
-                  }`}>
-                  <AppText variant="labelSm" color={Palette.textVariant} style={styles.value}>
-                    {d.score ?? ''}
-                  </AppText>
-                  <View style={styles.track}>
-                    {d.score !== null && <View style={[styles.bar, { height: h, backgroundColor: levelOf(d.score).color }]} />}
-                  </View>
-                  <AppText variant="labelSm" color={isToday ? Palette.primary : Palette.textMuted} style={styles.day}>
-                    {d.label}
-                  </AppText>
-                </View>
-              );
-            })}
+          <View style={styles.bars} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+            {width > 0 && (
+              // Liste inversée : aujourd'hui à droite, le passé se découvre en glissant vers la droite
+              <FlatList
+                horizontal
+                inverted
+                data={days}
+                keyExtractor={(d) => d.date}
+                renderItem={({ item, index }) => (
+                  <DayBar
+                    day={item}
+                    width={dayWidth}
+                    isToday={item.date === today}
+                    showMonth={item.date.endsWith('-01') || index === days.length - 1}
+                  />
+                )}
+                getItemLayout={(_, index) => ({ length: dayWidth, offset: dayWidth * index, index })}
+                initialNumToRender={ANXIETY_DAYS + 1}
+                showsHorizontalScrollIndicator={false}
+              />
+            )}
           </View>
 
           <View style={styles.legend}>
@@ -82,9 +82,38 @@ export function AnxietyCard({ trend, today }: { trend: AnxietyTrend; today: stri
   );
 }
 
+function DayBar({ day, width, isToday, showMonth }: { day: AnxietyDay; width: number; isToday: boolean; showMonth: boolean }) {
+  const { date, score } = day;
+  const h = score === null ? 0 : MIN_BAR + (score / 10) * (BARS_HEIGHT - MIN_BAR);
+  return (
+    <View
+      style={[styles.barCol, { width }]}
+      accessible
+      accessibilityLabel={`${frDate(date)}${isToday ? ", aujourd'hui" : ''} : ${score !== null ? `${score} sur 10` : 'non noté'}`}>
+      <AppText variant="labelSm" color={Palette.textVariant} style={styles.value}>
+        {score ?? ''}
+      </AppText>
+      <View style={styles.track}>
+        {score !== null && <View style={[styles.bar, { height: h, backgroundColor: levelOf(score).color }]} />}
+      </View>
+      <View style={styles.dayLabels}>
+        <AppText variant="labelSm" color={isToday ? Palette.primary : Palette.textMuted} style={styles.day}>
+          {dayNum(date)}
+        </AppText>
+        {showMonth && (
+          <AppText variant="labelSm" color={Palette.textVariant} style={styles.day} numberOfLines={1}>
+            {monthShort(date)}
+          </AppText>
+        )}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  bars: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 3 },
-  barCol: { flex: 1, alignItems: 'center', gap: 4 },
+  // Hauteur réservée avant la mesure de la largeur, pour éviter un saut de mise en page
+  bars: { minHeight: BARS_HEIGHT + 50 },
+  barCol: { alignItems: 'center', gap: 4, paddingHorizontal: 1.5 },
   value: { fontFamily: Type.labelMd.fontFamily, fontSize: 10, minHeight: 14 },
   track: {
     width: '100%',
@@ -96,6 +125,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   bar: { width: '100%', borderRadius: 8 },
+  dayLabels: { alignItems: 'center', height: 28 },
   day: { fontSize: 9 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },

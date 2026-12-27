@@ -8,6 +8,11 @@ export const MONTHS = [
   'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre',
 ];
 
+const MONTHS_SHORT = [
+  'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
+  'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.',
+];
+
 export const todayIso = () => new Date().toISOString().slice(0, 10);
 
 /** Heure locale actuelle « HH:MM ». */
@@ -39,6 +44,9 @@ export const weekdayIndex = (iso: string) => parse(iso).getUTCDay();
 export const dayShort = (iso: string) => DAY_SHORT[weekdayIndex(iso)];
 export const dayNum = (iso: string) => iso.slice(8, 10);
 export const monthTitle = (iso: string) => `${MONTHS[parseInt(iso.slice(5, 7), 10) - 1]} ${iso.slice(0, 4)}`;
+
+/** « oct. » */
+export const monthShort = (iso: string) => MONTHS_SHORT[parseInt(iso.slice(5, 7), 10) - 1];
 
 /** « Vendredi 02 Octobre » */
 export const longDay = (iso: string) =>
