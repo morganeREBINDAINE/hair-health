@@ -3,7 +3,7 @@
 import { FATIGUE_OPTIONS } from '../constants/fatigue';
 import { DailyLog, FatigueLevel, PlannedCheckup } from '../types';
 import { hasFlow } from './cycle';
-import { dayShort, daysBetween, shiftIso } from './dates';
+import { dayShort, daysBetween, shiftIso, shiftMonthsIso, weekStart } from './dates';
 import type { RecheckReminder } from './labStatus';
 
 /** Horizon des rendez-vous planifiés et des molécules à contrôler affichés sur l'accueil. */
@@ -40,36 +40,75 @@ export function hairLossSummary(logs: DailyLog[], today: string): HairLossSummar
   };
 }
 
-/** Périodes proposées dans la carte « Perte de cheveux », en jours. */
-export type HairLossRange = 7 | 30 | 90;
+/** Périodes proposées dans la carte « Perte de cheveux ». */
+export type HairLossRange = '7d' | '30d' | '90d' | '6m' | '1y';
 
-export type HairChartPoint = { date: string; value: number; menstrual: boolean };
+const HAIR_RANGE_START: Record<HairLossRange, (today: string) => string> = {
+  '7d': (today) => shiftIso(today, -6),
+  '30d': (today) => shiftIso(today, -29),
+  '90d': (today) => shiftIso(today, -89),
+  '6m': (today) => shiftIso(shiftMonthsIso(today, -6), 1),
+  '1y': (today) => shiftIso(shiftMonthsIso(today, -12), 1),
+};
+
+export type HairChartPoint = {
+  /** Jour noté, ou dernier jour de la semaine en vue hebdomadaire. */
+  date: string;
+  /** Premier jour de la semaine, en vue hebdomadaire uniquement. */
+  weekFrom?: string;
+  /** Estimation du jour, ou moyenne des jours notés de la semaine. */
+  value: number;
+  menstrual: boolean;
+};
 
 export type HairLossStats = {
   /** Premier jour de la période. */
   from: string;
-  /** Jours notés de la période, du plus ancien au plus récent. */
+  /** Du plus ancien au plus récent : jours notés, ou semaines ayant au moins un jour noté (6 mois et 1 an). */
   points: HairChartPoint[];
   /** Moyenne, minimum et maximum des jours notés ; null si aucune saisie. */
   avg: number | null;
   min: number | null;
   max: number | null;
+  /** Nombre de jours notés et nombre total de jours de la période. */
+  notedDays: number;
+  totalDays: number;
 };
 
-/** Statistiques de chute sur les `range` derniers jours, aujourd'hui compris (journaux triés par date croissante). */
+/** Statistiques de chute sur la période, aujourd'hui compris (journaux triés par date croissante). */
 export function hairLossStats(logs: DailyLog[], today: string, range: HairLossRange): HairLossStats {
-  const from = shiftIso(today, 1 - range);
-  const points = between(logs, from, today).flatMap((l) =>
+  const from = HAIR_RANGE_START[range](today);
+  const daily: HairChartPoint[] = between(logs, from, today).flatMap((l) =>
     l.hairLossAmount == null ? [] : [{ date: l.date, value: l.hairLossAmount, menstrual: hasFlow(l) }]
   );
-  const noted = points.map((p) => p.value);
+  const noted = daily.map((p) => p.value);
   return {
     from,
-    points,
+    points: range === '6m' || range === '1y' ? weeklyAverages(daily, from, today) : daily,
     avg: average(noted),
     min: noted.length ? Math.min(...noted) : null,
     max: noted.length ? Math.max(...noted) : null,
+    notedDays: noted.length,
+    totalDays: daysBetween(from, today) + 1,
   };
+}
+
+/** Un point par semaine (lundi à dimanche) ; première et dernière semaines limitées à la période. */
+function weeklyAverages(daily: HairChartPoint[], from: string, to: string): HairChartPoint[] {
+  const weeks = new Map<string, number[]>();
+  daily.forEach((p) => {
+    const monday = weekStart(p.date);
+    weeks.set(monday, [...(weeks.get(monday) ?? []), p.value]);
+  });
+  return [...weeks].map(([monday, weekValues]) => {
+    const sunday = shiftIso(monday, 6);
+    return {
+      date: sunday > to ? to : sunday,
+      weekFrom: monday < from ? from : monday,
+      value: average(weekValues) as number,
+      menstrual: false,
+    };
+  });
 }
 
 // ─── Disputes ───────────────────────────────────────────────────────────────

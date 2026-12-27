@@ -2,38 +2,38 @@ import React, { useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 import Svg, { Rect, Polyline, Circle, Line, Defs, LinearGradient, Stop, Polygon } from 'react-native-svg';
 import { Palette } from '../constants/theme';
-import { daysBetween, shiftIso } from '../lib/dates';
+import { daysBetween } from '../lib/dates';
 import { formatDecimal } from '../lib/numbers';
 import { AppText } from './ui';
 
 // Graphiques légers en SVG (react-native-gifted-charts plante sur le web).
 
-export type DayPoint = { date: string; value: number; menstrual?: boolean };
+export type DatePoint = { date: string; value: number; menstrual?: boolean };
 
 /**
- * Courbe unique reliant les jours notés, abscisse proportionnelle aux dates.
- * Toucher ou glisser horizontalement sélectionne le jour noté le plus proche.
+ * Courbe unique reliant les points, abscisse proportionnelle aux dates.
+ * Toucher ou glisser horizontalement sélectionne le point le plus proche.
  */
-export function TouchLineChart({
+export function TouchLineChart<P extends DatePoint>({
   points,
   fromIso,
   toIso,
-  labelEvery,
+  labels,
   selected,
   onSelect,
   describe,
   height = 160,
 }: {
   /** Au moins un point, triés par date croissante. */
-  points: DayPoint[];
+  points: P[];
   fromIso: string;
   toIso: string;
-  /** Un repère de date tous les N jours, en partant du plus récent. */
-  labelEvery: number;
-  selected: DayPoint;
+  /** Repères de l'axe des dates. */
+  labels: { date: string; text: string }[];
+  selected: P;
   onSelect: (date: string) => void;
   /** Texte lu par le lecteur d'écran pour le point sélectionné. */
-  describe: (p: DayPoint) => string;
+  describe: (p: P) => string;
   height?: number;
 }) {
   const [width, setWidth] = useState(0);
@@ -53,7 +53,6 @@ export function TouchLineChart({
     if (next) onSelect(next.date);
   };
 
-  const labels = Array.from({ length: Math.floor(span / labelEvery) + 1 }, (_, i) => shiftIso(toIso, -i * labelEvery));
   // Sur une période courte, chaque jour noté a sa pastille ; sinon seuls les jours de règles et les points isolés
   const showAllDots = span < 10 || points.length === 1;
 
@@ -67,7 +66,7 @@ export function TouchLineChart({
         onResponderMove={(e) => selectAt(e.nativeEvent.locationX)}
         accessible
         accessibilityRole="adjustable"
-        accessibilityLabel="Courbe par jour"
+        accessibilityLabel="Courbe"
         accessibilityValue={{ text: describe(selected) }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={(e) => step(e.nativeEvent.actionName === 'increment' ? 1 : -1)}>
@@ -114,14 +113,14 @@ export function TouchLineChart({
                 strokeWidth={2}
               />
             </Svg>
-            {labels.map((iso) => (
+            {labels.map(({ date, text }) => (
               <AppText
-                key={iso}
+                key={date}
                 variant="labelSm"
                 color={Palette.textMuted}
                 numberOfLines={1}
-                style={[styles.dateLabel, { top: height, left: x(iso) - 18 }]}>
-                {`${iso.slice(8)}/${iso.slice(5, 7)}`}
+                style={[styles.dateLabel, { top: height, left: x(date) - 18 }]}>
+                {text}
               </AppText>
             ))}
           </View>
