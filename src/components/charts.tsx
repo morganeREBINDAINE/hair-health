@@ -1,97 +1,138 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 import Svg, { Rect, Polyline, Circle, Line, Defs, LinearGradient, Stop, Polygon } from 'react-native-svg';
 import { Palette } from '../constants/theme';
+import { daysBetween, shiftIso } from '../lib/dates';
 import { formatDecimal } from '../lib/numbers';
 import { AppText } from './ui';
 
 // Graphiques légers en SVG (react-native-gifted-charts plante sur le web).
 
-const BAR_LABEL_HEIGHT = 14;
-const BAR_GAP = 6;
+export type DayPoint = { date: string; value: number; menstrual?: boolean };
 
-export type PillBar = {
-  key: string;
-  /** null : aucune donnée, l'emplacement reste vide. */
-  value: number | null;
-  /** Repère sous la barre ; absent = pas de repère. */
-  label?: string;
-  menstrual?: boolean;
-  accessibilityLabel?: string;
-};
-
-/** Barres pilule verticales, en rouge les jours de règles, avec ligne de moyenne et légende. */
-export function PillBarChart({
-  data,
-  height = 150,
-  average,
-  showValues = true,
-  menstrualLegend = true,
+/**
+ * Courbe unique reliant les jours notés, abscisse proportionnelle aux dates.
+ * Toucher ou glisser horizontalement sélectionne le jour noté le plus proche.
+ */
+export function TouchLineChart({
+  points,
+  fromIso,
+  toIso,
+  labelEvery,
+  selected,
+  onSelect,
+  describe,
+  height = 160,
 }: {
-  data: PillBar[];
+  /** Au moins un point, triés par date croissante. */
+  points: DayPoint[];
+  fromIso: string;
+  toIso: string;
+  /** Un repère de date tous les N jours, en partant du plus récent. */
+  labelEvery: number;
+  selected: DayPoint;
+  onSelect: (date: string) => void;
+  /** Texte lu par le lecteur d'écran pour le point sélectionné. */
+  describe: (p: DayPoint) => string;
   height?: number;
-  /** Trace une ligne pointillée à cette valeur. */
-  average?: number | null;
-  /** Affiche la valeur au-dessus de chaque barre (à désactiver quand les barres sont nombreuses). */
-  showValues?: boolean;
-  menstrualLegend?: boolean;
 }) {
-  const max = Math.max(...data.map((d) => d.value ?? 0), 1);
+  const [width, setWidth] = useState(0);
+  const padX = 18;
+  const padY = 10;
+  const span = Math.max(daysBetween(fromIso, toIso), 1);
+  const max = Math.max(...points.map((p) => p.value), 1);
+  const x = (iso: string) => padX + (daysBetween(fromIso, iso) / span) * (width - padX * 2);
+  const y = (v: number) => height - padY - (v / max) * (height - padY * 2);
+
+  const selectAt = (touchX: number) => {
+    const nearest = points.reduce((best, p) => (Math.abs(x(p.date) - touchX) < Math.abs(x(best.date) - touchX) ? p : best));
+    if (nearest.date !== selected.date) onSelect(nearest.date);
+  };
+  const step = (delta: number) => {
+    const next = points[points.findIndex((p) => p.date === selected.date) + delta];
+    if (next) onSelect(next.date);
+  };
+
+  const labels = Array.from({ length: Math.floor(span / labelEvery) + 1 }, (_, i) => shiftIso(toIso, -i * labelEvery));
+  // Sur une période courte, chaque jour noté a sa pastille ; sinon seuls les jours de règles et les points isolés
+  const showAllDots = span < 10 || points.length === 1;
+
   return (
     <View style={{ gap: 12 }}>
-      <View style={styles.bars}>
-        {data.map((d) => (
-          <View key={d.key} style={styles.barCol} accessible accessibilityLabel={d.accessibilityLabel}>
-            {showValues && d.value !== null && (
-              <AppText variant="labelSm" color={d.menstrual ? Palette.menstrualDeep : Palette.textVariant} numberOfLines={1}>
-                {formatDecimal(Math.round(d.value))}
+      <View
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+        style={{ height: height + 16 }}
+        onStartShouldSetResponder={() => true}
+        onResponderGrant={(e) => selectAt(e.nativeEvent.locationX)}
+        onResponderMove={(e) => selectAt(e.nativeEvent.locationX)}
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel="Courbe par jour"
+        accessibilityValue={{ text: describe(selected) }}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={(e) => step(e.nativeEvent.actionName === 'increment' ? 1 : -1)}>
+        {width > 0 && (
+          // Sans interaction propre : la position du toucher reste relative au graphique
+          <View style={styles.noTouch}>
+            <Svg width={width} height={height}>
+              <Line x1={padX} x2={width - padX} y1={y(0)} y2={y(0)} stroke={Palette.container} />
+              <Line
+                x1={x(selected.date)}
+                x2={x(selected.date)}
+                y1={0}
+                y2={y(0)}
+                stroke={Palette.outlineVariant}
+                strokeDasharray="4 4"
+              />
+              {points.length > 1 && (
+                <Polyline
+                  points={points.map((p) => `${x(p.date)},${y(p.value)}`).join(' ')}
+                  fill="none"
+                  stroke={Palette.primary}
+                  strokeWidth={2.5}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                />
+              )}
+              {points
+                .filter((p) => showAllDots || p.menstrual)
+                .map((p) => (
+                  <Circle
+                    key={p.date}
+                    cx={x(p.date)}
+                    cy={y(p.value)}
+                    r={3.5}
+                    fill={p.menstrual ? Palette.menstrual : Palette.primary}
+                  />
+                ))}
+              <Circle
+                cx={x(selected.date)}
+                cy={y(selected.value)}
+                r={6}
+                fill={selected.menstrual ? Palette.menstrual : Palette.obsidian}
+                stroke="#FFFFFF"
+                strokeWidth={2}
+              />
+            </Svg>
+            {labels.map((iso) => (
+              <AppText
+                key={iso}
+                variant="labelSm"
+                color={Palette.textMuted}
+                numberOfLines={1}
+                style={[styles.dateLabel, { top: height, left: x(iso) - 18 }]}>
+                {`${iso.slice(8)}/${iso.slice(5, 7)}`}
               </AppText>
-            )}
-            <View
-              style={[
-                styles.bar,
-                {
-                  height: d.value === null ? 0 : Math.max(4, (d.value / max) * height),
-                  backgroundColor: d.menstrual ? Palette.menstrual : Palette.lime,
-                },
-              ]}
-            />
-            <AppText variant="labelSm" color={Palette.textMuted} style={styles.barLabel} numberOfLines={1}>
-              {d.label ?? ''}
-            </AppText>
-          </View>
-        ))}
-        {average != null && (
-          <View style={[styles.averageLine, { bottom: BAR_LABEL_HEIGHT + BAR_GAP + (average / max) * height - 1 }]}>
-            <DashedLine width="100%" />
+            ))}
           </View>
         )}
       </View>
-      <View style={styles.legend}>
-        {menstrualLegend && (
-          <>
-            <LegendItem color={Palette.lime} label="Jour normal" />
-            <LegendItem color={Palette.menstrual} label="Jour de règles" />
-          </>
-        )}
-        {average != null && (
-          <View style={styles.legendItem}>
-            <DashedLine width={16} />
-            <AppText variant="labelSm" color={Palette.textVariant}>
-              Moyenne
-            </AppText>
-          </View>
-        )}
-      </View>
+      {points.some((p) => p.menstrual) && (
+        <View style={styles.legend}>
+          <LegendItem color={Palette.menstrual} label="Jour de règles" />
+        </View>
+      )}
     </View>
-  );
-}
-
-function DashedLine({ width }: { width: number | `${number}%` }) {
-  return (
-    <Svg width={width} height={2}>
-      <Line x1="0" x2="100%" y1="1" y2="1" stroke={Palette.primary} strokeWidth={1.5} strokeDasharray="5 4" />
-    </Svg>
   );
 }
 
@@ -294,12 +335,8 @@ export function TimeSeriesChart({
 
 const styles = StyleSheet.create({
   yTick: { position: 'absolute', left: 0, fontSize: 10, textAlign: 'right' },
-  bars: { flexDirection: 'row', alignItems: 'flex-end' },
-  barCol: { alignItems: 'center', gap: BAR_GAP, flex: 1 },
-  bar: { width: '70%', maxWidth: 18, borderRadius: 9 },
-  // Plus large que les colonnes étroites : le repère déborde, centré sous sa barre
-  barLabel: { width: 36, height: BAR_LABEL_HEIGHT, fontSize: 9, textAlign: 'center' },
-  averageLine: { position: 'absolute', left: 0, right: 0, pointerEvents: 'none' },
+  noTouch: { pointerEvents: 'none' },
+  dateLabel: { position: 'absolute', width: 36, fontSize: 9, textAlign: 'center' },
   axis: { flexDirection: 'row', justifyContent: 'space-between' },
   legend: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 16 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },

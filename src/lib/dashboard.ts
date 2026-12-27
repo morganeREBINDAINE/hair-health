@@ -43,57 +43,32 @@ export function hairLossSummary(logs: DailyLog[], today: string): HairLossSummar
 /** Périodes proposées dans la carte « Perte de cheveux », en jours. */
 export type HairLossRange = 7 | 30 | 90;
 
-export type HairChartPoint = {
-  /** Jour affiché, ou premier jour de la semaine en vue hebdomadaire. */
-  date: string;
-  /** Dernier jour couvert par la barre (égal à `date` en vue quotidienne). */
-  endDate: string;
-  /** Estimation du jour ou moyenne de la semaine ; null si rien n'est noté. */
-  value: number | null;
-  menstrual: boolean;
-};
+export type HairChartPoint = { date: string; value: number; menstrual: boolean };
 
 export type HairLossStats = {
-  /** Du plus ancien au plus récent : une barre par jour, ou par semaine sur 90 jours. */
+  /** Premier jour de la période. */
+  from: string;
+  /** Jours notés de la période, du plus ancien au plus récent. */
   points: HairChartPoint[];
-  weekly: boolean;
   /** Moyenne, minimum et maximum des jours notés ; null si aucune saisie. */
   avg: number | null;
   min: number | null;
   max: number | null;
-  /** Nombre de jours notés sur la période. */
-  days: number;
 };
 
-/** Statistiques de chute sur les `range` derniers jours, aujourd'hui compris. */
+/** Statistiques de chute sur les `range` derniers jours, aujourd'hui compris (journaux triés par date croissante). */
 export function hairLossStats(logs: DailyLog[], today: string, range: HairLossRange): HairLossStats {
   const from = shiftIso(today, 1 - range);
-  const period = between(logs, from, today);
-  const noted = values(period, (l) => l.hairLossAmount);
-  const weekly = range === 90;
-  const step = weekly ? 7 : 1;
-
-  // Découpage depuis aujourd'hui : la semaine la plus ancienne peut être incomplète
-  const points = Array.from({ length: Math.ceil(range / step) }, (_, i) => {
-    const endDate = shiftIso(today, -i * step);
-    const start = shiftIso(endDate, 1 - step);
-    const date = start < from ? from : start;
-    const slice = between(period, date, endDate);
-    return {
-      date,
-      endDate,
-      value: average(values(slice, (l) => l.hairLossAmount)),
-      menstrual: !weekly && slice.some(hasFlow),
-    };
-  }).reverse();
-
+  const points = between(logs, from, today).flatMap((l) =>
+    l.hairLossAmount == null ? [] : [{ date: l.date, value: l.hairLossAmount, menstrual: hasFlow(l) }]
+  );
+  const noted = points.map((p) => p.value);
   return {
+    from,
     points,
-    weekly,
     avg: average(noted),
     min: noted.length ? Math.min(...noted) : null,
     max: noted.length ? Math.max(...noted) : null,
-    days: noted.length,
   };
 }
 

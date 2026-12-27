@@ -2,10 +2,10 @@ import { Sparkles } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Palette } from '../../constants/theme';
-import { hairLossStats, type HairChartPoint, type HairLossRange } from '../../lib/dashboard';
+import { hairLossStats, type HairLossRange } from '../../lib/dashboard';
 import { frDate } from '../../lib/dates';
 import type { DailyLog } from '../../types';
-import { PillBarChart } from '../charts';
+import { TouchLineChart, type DayPoint } from '../charts';
 import { AppText, Card, SectionHeader, Segmented } from '../ui';
 import { EmptyHint } from './shared';
 
@@ -17,22 +17,21 @@ const RANGES: { id: RangeId; label: string }[] = [
   { id: '90', label: '90j' },
 ];
 
-/** Un repère de date toutes les N barres, en partant de la plus récente. */
-const LABEL_EVERY: Record<RangeId, number> = { '7': 1, '30': 7, '90': 2 };
+/** Un repère de date tous les N jours, en partant d'aujourd'hui. */
+const LABEL_EVERY: Record<RangeId, number> = { '7': 1, '30': 7, '90': 15 };
 
-const dayMonth = (iso: string) => `${iso.slice(8)}/${iso.slice(5, 7)}`;
 const formatCount = (n: number | null) => (n === null ? '–' : String(Math.round(n)));
 
-function describe(p: HairChartPoint, weekly: boolean): string {
-  const when = weekly ? `Du ${frDate(p.date)} au ${frDate(p.endDate)}` : frDate(p.date);
-  if (p.value === null) return `${when} : non noté`;
-  return `${when} : ${weekly ? 'en moyenne ' : ''}${Math.round(p.value)} cheveux${p.menstrual ? ', jour de règles' : ''}`;
-}
+const describe = (p: DayPoint) =>
+  `${frDate(p.date)} : ${p.value} cheveu${p.value > 1 ? 'x' : ''}${p.menstrual ? ' · règles' : ''}`;
 
 /** Évolution de la chute estimée sur 7, 30 ou 90 jours (`logs` triés par date croissante). */
 export function HairLossCard({ logs, today }: { logs: DailyLog[]; today: string }) {
   const [range, setRange] = useState<RangeId>('30');
-  const { points, weekly, avg, min, max, days } = hairLossStats(logs, today, Number(range) as HairLossRange);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const { from, points, avg, min, max } = hairLossStats(logs, today, Number(range) as HairLossRange);
+  // Sans sélection dans la période affichée : dernier jour noté
+  const selected = points.find((p) => p.date === selectedDate) ?? points.at(-1);
 
   return (
     <Card style={{ gap: 16 }}>
@@ -41,10 +40,10 @@ export function HairLossCard({ logs, today }: { logs: DailyLog[]; today: string 
         iconColor={Palette.primary}
         iconBg={Palette.limeSoft}
         title="Perte de cheveux"
-        subtitle={weekly ? 'Moyenne par semaine' : 'Estimation par jour'}
+        subtitle="Estimation par jour"
       />
       <Segmented options={RANGES} value={range} onChange={setRange} size="lg" style={{ alignSelf: 'flex-start' }} />
-      {days === 0 ? (
+      {!selected ? (
         <EmptyHint text={`Aucune estimation de chute notée sur les ${range} derniers jours.`} />
       ) : (
         <>
@@ -52,19 +51,19 @@ export function HairLossCard({ logs, today }: { logs: DailyLog[]; today: string 
             <Stat label="Moy. / jour" value={formatCount(avg)} />
             <Stat label="Minimum" value={formatCount(min)} />
             <Stat label="Maximum" value={formatCount(max)} />
-            <Stat label="Jours notés" value={`${days}/${range}`} />
+            <Stat label="Jours notés" value={`${points.length}/${range}`} />
           </View>
-          <PillBarChart
-            data={points.map((p, i) => ({
-              key: p.endDate,
-              value: p.value,
-              label: (points.length - 1 - i) % LABEL_EVERY[range] === 0 ? dayMonth(p.date) : undefined,
-              menstrual: p.menstrual,
-              accessibilityLabel: describe(p, weekly),
-            }))}
-            average={avg}
-            showValues={range !== '30'}
-            menstrualLegend={!weekly}
+          <AppText variant="labelMd" color={selected.menstrual ? Palette.menstrualDeep : Palette.text} style={styles.selected}>
+            {describe(selected)}
+          </AppText>
+          <TouchLineChart
+            points={points}
+            fromIso={from}
+            toIso={today}
+            labelEvery={LABEL_EVERY[range]}
+            selected={selected}
+            onSelect={setSelectedDate}
+            describe={describe}
           />
         </>
       )}
@@ -86,4 +85,5 @@ function Stat({ label, value }: { label: string; value: string }) {
 const styles = StyleSheet.create({
   stats: { flexDirection: 'row', gap: 8 },
   stat: { flex: 1, gap: 2 },
+  selected: { textAlign: 'center' },
 });
